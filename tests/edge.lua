@@ -157,12 +157,15 @@ vim.cmd("Keyshelf")
 vim.cmd("mksession! " .. dir .. "/s.vim")
 local probe = [[lua local r = {} for _, w in ipairs(vim.api.nvim_list_wins()) do local b = vim.api.nvim_win_get_buf(w)
   local n = vim.api.nvim_buf_get_name(b) r[#r+1] = (vim.b[b].keyshelf and "KS" or (n:find("keyshelf://") and "STALE" or (n == "" and "EMPTY" or "FILE")))
-  end io.write(table.concat(r, ","))]]
+  end local f = io.open(vim.env.KS_OUT, "w") f:write(table.concat(r, ",")) f:close()]]
+local out = dir .. "/probe.txt"
 local res = vim.system({ "nvim", "--headless", "--clean", "-u", "NONE", "--cmd", "set rtp^=" .. vim.fn.getcwd(),
-  "--cmd", "runtime plugin/keyshelf.lua", "-S", dir .. "/s.vim", "+" .. probe, "+qa!" }, { text = true }):wait()
-local got = vim.split((res.stdout or "") .. (res.stderr or ""), ",")
+  "--cmd", "runtime plugin/keyshelf.lua", "-S", dir .. "/s.vim", "+" .. probe, "+qa!" }, { text = true, env = { KS_OUT = out } }):wait()
+-- Result goes through a file: Neovim 0.11 prints session-load messages on the same streams.
+local raw = table.concat(vim.fn.filereadable(out) == 1 and vim.fn.readfile(out) or {}, "")
+local got = vim.split(raw, ",")
 table.sort(got)
-assert(table.concat(got, ",") == "FILE,KS,KS", "11 session restores code + sidebar, got: " .. (res.stdout or "") .. (res.stderr or ""))
+assert(table.concat(got, ",") == "FILE,KS,KS", "11 session restores code + sidebar, got: " .. raw .. " " .. (res.stderr or ""))
 reset()
 
 -- 12. A tab with only a terminal: Enter never types the key into the terminal.
