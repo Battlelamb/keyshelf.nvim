@@ -25,7 +25,15 @@ local WO = {
   colorcolumn = "", cursorcolumn = false,
 }
 
+-- Set only on the sidebar windows. Plain vim.wo[w].x = v also writes the option's global value,
+-- which every later split (and the code window rebuilt by ensure_code_window) would inherit.
+local LIST_WO = { cursorline = true, foldmethod = "expr", foldexpr = "getline(v:lnum)=~'^# '?'>1':'1'", foldlevel = 99 }
+local SEARCH_WO = { winbar = " Search keys (/)", winfixheight = true }
+
 local api = vim.api
+local function set_local(w, opts)
+  for k, v in pairs(opts) do api.nvim_set_option_value(k, v, { scope = "local", win = w }) end
+end
 local function valid(w) return w ~= nil and api.nvim_win_is_valid(w) end
 local function is_sidebar(w) return w == S.swin or w == S.lwin end
 local function tab_of(w) return api.nvim_win_get_tabpage(w) end
@@ -136,8 +144,10 @@ local function ensure_code_window()
   local here = tab == api.nvim_get_current_tabpage()
   -- Full-height on the left when we can (win = -1 is the current tab only).
   local w = api.nvim_open_win(api.nvim_create_buf(true, false), here, { split = "left", win = here and -1 or anchor })
-  api.nvim_win_call(w, function()
-    for o in pairs(WO) do vim.cmd("setlocal " .. o .. "<") end -- undo the options copied from the sidebar
+  api.nvim_win_call(w, function() -- a split copies the sidebar's options: back to the user's defaults
+    for _, t in ipairs({ WO, LIST_WO, SEARCH_WO }) do
+      for o in pairs(t) do vim.cmd("setlocal " .. o .. "<") end
+    end
   end)
   if valid(S.lwin) then api.nvim_win_set_width(S.lwin, M.config.width) end
   S.prev = w
@@ -147,6 +157,10 @@ function M.close()
   ensure_code_window()
   for _, w in ipairs({ S.swin, S.lwin }) do
     if valid(w) then pcall(api.nvim_win_close, w, true) end
+  end
+  -- Extra windows on the sidebar's buffers (a :split of the list) go with it.
+  for _, w in ipairs(api.nvim_list_wins()) do
+    if vim.b[api.nvim_win_get_buf(w)].keyshelf then pcall(api.nvim_win_close, w, true) end
   end
   if not valid(S.swin) then S.swin = nil end
   if not valid(S.lwin) then S.lwin = nil end
@@ -166,18 +180,27 @@ end
 local function run()
   local it = S.act and S.act[api.nvim_win_get_cursor(0)[1]]
   if not it then return end
-  local w = valid(S.prev) and S.prev or code_win(tab_of(S.lwin))
+  local w = is_code(S.prev) and S.prev or code_win(tab_of(S.lwin))
   -- Never feed keys into a terminal: the program running there would receive them as typing.
   if not w then return vim.notify("keyshelf: no code window in this tab to run " .. it.lhs, vim.log.levels.INFO) end
   api.nvim_set_current_win(w)
   local keys = api.nvim_replace_termcodes(it.lhs, true, false, true)
-  api.nvim_feedkeys((it.mode == "x" and "gv" or "") .. keys, "m", false)
+  if it.mode == "x" then api.nvim_feedkeys("gv", "n", false) end -- the real gv, even if remapped
+  api.nvim_feedkeys(keys, "m", false)
 end
 
 -- The names let a restored session be recognised (see M.restore_session).
 local function scratch(name)
+  -- A leftover buffer with this name (from :split in the list, or a loaded session) would make
+  -- the name taken; it is only ever an old sidebar buffer, so drop it.
+  for _, old in ipairs(api.nvim_list_bufs()) do
+    if api.nvim_buf_get_name(old) == "keyshelf://" .. name and (vim.b[old].keyshelf or not vim.bo[old].modified) then
+      pcall(api.nvim_buf_delete, old, { force = true })
+    end
+  end
   local b = api.nvim_create_buf(false, true)
   pcall(api.nvim_buf_set_name, b, "keyshelf://" .. name)
+  vim.bo[b].undolevels = -1 -- redrawn on every keystroke; undo history would only grow
   vim.bo[b].bufhidden = "wipe"
   vim.b[b].keyshelf = true
   vim.b[b].completion = false -- no completion popup over the search bar (blink.cmp)
@@ -186,7 +209,7 @@ end
 
 local function new_win(buf, cfg)
   local w = api.nvim_open_win(buf, false, cfg)
-  for k, v in pairs(WO) do vim.wo[w][k] = v end
+  set_local(w, WO)
   return w
 end
 
@@ -194,13 +217,9 @@ local function build()
   S.lbuf, S.sbuf = scratch("list"), scratch("search")
   S.lwin = new_win(S.lbuf, { split = "right", win = -1, width = M.config.width })
   S.swin = new_win(S.sbuf, { split = "above", win = S.lwin, height = 1 })
-  vim.wo[S.swin].winbar = " Search keys (/)"
-  vim.wo[S.swin].winfixheight = true
+  set_local(S.swin, SEARCH_WO)
   api.nvim_win_set_height(S.swin, 1)
-  vim.wo[S.lwin].cursorline = true
-  vim.wo[S.lwin].foldmethod = "expr"
-  vim.wo[S.lwin].foldexpr = "getline(v:lnum)=~'^# '?'>1':'1'"
-  vim.wo[S.lwin].foldlevel = 99
+  set_local(S.lwin, LIST_WO)
   api.nvim_win_call(S.lwin, function()
     vim.fn.matchadd("Special", [[^\S\+]])
     vim.fn.matchadd("Title", "^# .*", 20)
@@ -227,7 +246,19 @@ local function build()
   -- Leaving it ends insert mode, so typing never carries over into the code.
   api.nvim_create_autocmd("BufEnter", { buffer = S.sbuf, command = "startinsert!" })
   api.nvim_create_autocmd("WinLeave", { buffer = S.sbuf, command = "stopinsert" })
-  api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, { buffer = S.sbuf, callback = draw })
+  api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
+    buffer = S.sbuf,
+    callback = function()
+      -- The search bar is one line: a pasted line break would hide the text on a second line.
+      local lines = api.nvim_buf_get_lines(S.sbuf, 0, -1, false)
+      if #lines > 1 then
+        local text = vim.trim(table.concat(lines, " "))
+        api.nvim_buf_set_lines(S.sbuf, 0, -1, false, { text })
+        if api.nvim_get_current_win() == S.swin then api.nvim_win_set_cursor(S.swin, { 1, #text }) end
+      end
+      draw()
+    end,
+  })
 end
 
 local autocmds = false
@@ -242,9 +273,12 @@ local function ensure_autocmds()
   au("BufEnter", {
     callback = function()
       local w = api.nvim_get_current_win()
-      if valid(S.lwin) and tab_of(w) == tab_of(S.lwin) and is_code(w) then
+      if not valid(S.lwin) or tab_of(w) ~= tab_of(S.lwin) then return end
+      if is_code(w) then
         S.prev = w
         refresh()
+      elseif w == S.prev then
+        S.prev = nil -- the code window now shows a terminal or similar: stop targeting it
       end
     end,
   })
@@ -260,8 +294,8 @@ local function ensure_autocmds()
   -- (unsaved changes), Neovim is still running on the next loop and the sidebar comes back.
   au("QuitPre", {
     callback = function()
-      local cur = api.nvim_get_current_win()
-      if not valid(S.lwin) or tab_of(S.lwin) ~= api.nvim_get_current_tabpage() or is_sidebar(cur) then return end
+      local cur, tab = api.nvim_get_current_win(), api.nvim_get_current_tabpage()
+      if not valid(S.lwin) or tab_of(S.lwin) ~= tab or is_sidebar(cur) then return end
       for _, w in ipairs(api.nvim_tabpage_list_wins(0)) do
         if w ~= cur and is_code(w) then return end
       end
@@ -269,10 +303,11 @@ local function ensure_autocmds()
         if valid(w) then pcall(api.nvim_win_close, w, true) end
       end
       S.swin, S.lwin = nil, nil
+      -- Reopen if the tab survived: the quit was refused, or a help/quickfix window is left.
       vim.schedule(function()
-        if valid(cur) and not valid(S.lwin) then
+        if api.nvim_tabpage_is_valid(tab) and tab == api.nvim_get_current_tabpage() and not valid(S.lwin) then
           M.open()
-          api.nvim_set_current_win(cur)
+          if valid(cur) then api.nvim_set_current_win(cur) end
         end
       end)
     end,
@@ -323,7 +358,14 @@ function M.search()
   if not valid(S.swin) then return end
   api.nvim_buf_set_lines(S.sbuf, 0, -1, false, { "" })
   draw()
-  api.nvim_set_current_win(S.swin)
+  local ok, err = pcall(api.nvim_set_current_win, S.swin)
+  if not ok then -- e.g. E11 in the command-line window
+    return vim.notify("keyshelf: " .. (tostring(err):match("E%d+:[^\n]*") or tostring(err)), vim.log.levels.WARN)
+  end
+  -- Leaving terminal mode can undo the startinsert from BufEnter; ask again once things settle.
+  vim.schedule(function()
+    if api.nvim_get_current_win() == S.swin and vim.fn.mode() ~= "i" then vim.cmd("startinsert!") end
+  end)
 end
 
 -- :mksession with "blank" (the default) saves the sidebar; loading it recreates its windows as
@@ -357,7 +399,7 @@ end
 local auto_opened = false
 function M.setup(opts)
   local c = vim.tbl_extend("force", M.config, opts or {})
-  vim.validate("width", c.width, "number")
+  vim.validate("width", c.width, function(v) return type(v) == "number" and v >= 1 and v % 1 == 0 end, false, "a whole number of columns")
   vim.validate("auto_open", c.auto_open, { "number", "boolean" })
   vim.validate("basic", c.basic, "table")
   for i, b in ipairs(c.basic) do
@@ -372,7 +414,7 @@ function M.setup(opts)
   local function auto()
     local n = c.auto_open
     if auto_opened or n == false or vim.o.diff or #api.nvim_list_uis() == 0 then return end
-    if vim.tbl_contains({ "gitcommit", "gitrebase" }, vim.bo.filetype) then return end
+    if vim.bo.buftype ~= "" or vim.tbl_contains({ "gitcommit", "gitrebase", "man" }, vim.bo.filetype) then return end
     if n == true or vim.o.columns >= n then
       auto_opened = true
       M.open()

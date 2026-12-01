@@ -69,7 +69,6 @@ api.nvim_set_current_win(l)
 vim.cmd("only")
 settle()
 assert(wins() == 1 and not vim.b.keyshelf, "4 :only in the list leaves just a code window")
-assert(not pcall(api.nvim_win_get_buf, l) or true)
 vim.cmd("Keyshelf")
 assert(wins() == 3, "4 reopens cleanly after :only")
 reset()
@@ -159,7 +158,7 @@ local probe = [[lua local r = {} for _, w in ipairs(vim.api.nvim_list_wins()) do
   local n = vim.api.nvim_buf_get_name(b) r[#r+1] = (vim.b[b].keyshelf and "KS" or (n:find("keyshelf://") and "STALE" or (n == "" and "EMPTY" or "FILE")))
   end local f = io.open(vim.env.KS_OUT, "w") f:write(table.concat(r, ",")) f:close()]]
 local out = dir .. "/probe.txt"
-local res = vim.system({ "nvim", "--headless", "--clean", "-u", "NONE", "--cmd", "set rtp^=" .. vim.fn.getcwd(),
+local res = vim.system({ vim.v.progpath, "--headless", "--clean", "-u", "NONE", "--cmd", "set rtp^=" .. vim.fn.getcwd(),
   "--cmd", "runtime plugin/keyshelf.lua", "-S", dir .. "/s.vim", "+" .. probe, "+qa!" }, { text = true, env = { KS_OUT = out } }):wait()
 -- Result goes through a file: Neovim 0.11 prints session-load messages on the same streams.
 local raw = table.concat(vim.fn.filereadable(out) == 1 and vim.fn.readfile(out) or {}, "")
@@ -208,5 +207,97 @@ assert(api.nvim_buf_get_lines(api.nvim_win_get_buf(s), 0, 1, false)[1] == "dd", 
 api.nvim_feedkeys(api.nvim_replace_termcodes("<Esc>/xy<C-u>z", true, false, true), "xt", false)
 assert(api.nvim_buf_get_lines(api.nvim_win_get_buf(s), 0, 1, false)[1] == "z", "13 Ctrl-u clears the whole query")
 reset()
+
+-- 14. Sidebar options never leak: not into the user's defaults for new splits, not into a code
+--     window rebuilt after :only in the list.
+reset()
+vim.o.number, vim.o.signcolumn, vim.o.wrap = true, "auto", true
+vim.cmd("Keyshelf")
+vim.cmd("vsplit")
+local sp = api.nvim_get_current_win()
+assert(vim.wo[sp].number and vim.wo[sp].signcolumn == "auto" and vim.wo[sp].wrap, "14 a split after opening keeps the user's options")
+api.nvim_win_close(sp, true)
+_, l = find()
+api.nvim_set_current_win(l)
+vim.cmd("only")
+settle()
+local nw = api.nvim_get_current_win()
+assert(not vim.b.keyshelf, "14 code window left after :only")
+assert(vim.wo[nw].number and not vim.wo[nw].cursorline and vim.wo[nw].foldmethod == "manual"
+  and vim.wo[nw].winbar == "" and not vim.wo[nw].winfixwidth and not vim.wo[nw].winfixbuf, "14 rebuilt window has default options")
+assert(vim.o.number and vim.o.signcolumn == "auto", "14 global options untouched")
+vim.o.number = false
+reset()
+
+-- 15. The code window turns into a terminal after opening: Enter must not type into it.
+vim.cmd("Keyshelf")
+vim.cmd("terminal")
+local tb = api.nvim_get_current_buf()
+_, l = find()
+api.nvim_set_current_win(l)
+in_all = false
+for i, t in ipairs(api.nvim_buf_get_lines(api.nvim_win_get_buf(l), 0, -1, false)) do
+  if in_all and t ~= "" then api.nvim_win_set_cursor(l, { i, 0 }) break end
+  if t == "# All" then in_all = true end
+end
+msgs = {}
+vim.notify = function(m) msgs[#msgs + 1] = m end
+api.nvim_feedkeys(api.nvim_replace_termcodes("<CR>", true, false, true), "x", false)
+vim.notify = notify
+assert(api.nvim_get_current_win() == l and msgs[1] and msgs[1]:find("no code window", 1, true), "15 no keys into the terminal")
+ks.close()
+vim.cmd("enew!")
+pcall(api.nvim_buf_delete, tb, { force = true })
+reset()
+
+-- 16. The list keeps no undo history (it is redrawn on every keystroke).
+vim.cmd("Keyshelf")
+_, l = find()
+assert(vim.bo[api.nvim_win_get_buf(l)].undolevels == -1, "16 no undo on the list")
+reset()
+
+-- 17. :q in the code window while a quickfix window stays (Neovim keeps running): the sidebar
+--     comes back next to it. (A help window would not keep Neovim open: :q exits.)
+vim.cmd("copen")
+vim.cmd("wincmd p")
+cur = api.nvim_get_current_win()
+vim.cmd("Keyshelf")
+vim.cmd("quit")
+settle()
+assert(find(), "17 sidebar back after :q left a quickfix window")
+vim.cmd("cclose")
+reset()
+
+-- 18. Bad :Keyshelf argument: an error, and nothing toggles.
+msgs = {}
+vim.notify = function(m) msgs[#msgs + 1] = m end
+vim.cmd("Keyshelf foo")
+vim.notify = notify
+assert(wins() == 1 and msgs[1] and msgs[1]:find("unknown argument", 1, true), "18 bad argument rejected")
+assert(not pcall(ks.setup, { width = 0 }) and not pcall(ks.setup, { width = 2.5 }), "18 bad width rejected")
+
+-- 19. A pasted line break keeps the search bar to one line, cursor at the end.
+vim.cmd("Keyshelf search")
+s = find()
+api.nvim_buf_set_lines(api.nvim_win_get_buf(s), 0, -1, false, { "explorer", "" })
+api.nvim_exec_autocmds("TextChangedI", { buffer = api.nvim_win_get_buf(s) })
+assert(vim.deep_equal(api.nvim_buf_get_lines(api.nvim_win_get_buf(s), 0, -1, false), { "explorer" }), "19 one-line search bar")
+reset()
+
+-- 20. A :split of the list goes away with the sidebar.
+vim.cmd("Keyshelf")
+_, l = find()
+api.nvim_set_current_win(l)
+pcall(vim.cmd, "split")
+vim.cmd("wincmd p")
+ks.close()
+settle()
+local stray = 0
+for _, w in ipairs(api.nvim_list_wins()) do
+  if vim.b[api.nvim_win_get_buf(w)].keyshelf then stray = stray + 1 end
+end
+assert(stray == 0, "20 no stray sidebar windows after close")
+reset()
+
 
 print("keyshelf edge: ok")

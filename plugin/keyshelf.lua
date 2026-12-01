@@ -1,6 +1,12 @@
 vim.api.nvim_create_user_command("Keyshelf", function(o)
   local ks = require("keyshelf")
-  if o.args == "search" then ks.search() else ks.toggle() end
+  if o.args == "search" then
+    ks.search()
+  elseif o.args == "" then
+    ks.toggle()
+  else
+    vim.notify("Keyshelf: unknown argument '" .. o.args .. "' (use :Keyshelf or :Keyshelf search)", vim.log.levels.ERROR)
+  end
 end, { nargs = "?", complete = function() return { "search" } end, desc = "Toggle the keys sidebar, or :Keyshelf search" })
 
 -- Cheap at startup: only loads the plugin when a session brought back a saved sidebar.
