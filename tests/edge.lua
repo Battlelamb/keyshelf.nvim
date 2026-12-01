@@ -376,4 +376,30 @@ s = find()
 assert(s and api.nvim_buf_get_lines(api.nvim_win_get_buf(s), 0, 1, false)[1] == "abc", "26 open, then type: text is in the search bar")
 reset()
 
+-- 27. Loading a session while the cursor is in the sidebar: no E1513, files and sidebar back.
+reset()
+vim.o.sessionoptions = "blank,buffers,curdir,folds,help,tabpages,winsize,terminal"
+local d3 = vim.fn.tempname()
+vim.fn.mkdir(d3, "p")
+vim.cmd("edit " .. d3 .. "/a.txt")
+KS()
+vim.cmd("mksession! " .. d3 .. "/s.vim")
+local function load(fire)
+  _, l = find()
+  api.nvim_set_current_win(l)
+  if fire then api.nvim_exec_autocmds("User", { pattern = "PersistenceLoadPre" }) end
+  local ok, e = pcall(vim.cmd, "source " .. d3 .. "/s.vim")
+  settle()
+  local names = {}
+  for _, w in ipairs(api.nvim_tabpage_list_wins(0)) do names[#names + 1] = vim.fn.fnamemodify(api.nvim_buf_get_name(api.nvim_win_get_buf(w)), ":t") end
+  return ok, e, table.concat(names, ",")
+end
+local ok3, e3, n3 = load(true)
+assert(ok3 and n3:find("a.txt", 1, true) and find(), "27 persistence load from the list: " .. tostring(e3) .. " " .. n3)
+if vim.fn.has("nvim-0.12") == 1 then
+  ok3, e3, n3 = load(false)
+  assert(ok3 and n3:find("a.txt", 1, true) and find(), "27 plain :source from the list (0.12+): " .. tostring(e3) .. " " .. n3)
+end
+reset()
+
 print("keyshelf edge: ok")

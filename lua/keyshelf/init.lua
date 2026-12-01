@@ -352,6 +352,11 @@ local function ensure_autocmds()
       M.close()
     end,
   })
+  -- A session load first keeps only the current window, then opens files in it. If that window
+  -- is the sidebar, winfixbuf refuses (E1513). Step aside first; SessionLoadPost restores it.
+  -- (SessionLoadPre is Neovim 0.12+; persistence.nvim's event covers 0.11 too.)
+  au("User", { pattern = "PersistenceLoadPre", callback = M.close })
+  pcall(au, "SessionLoadPre", { callback = M.close })
   au("User", {
     pattern = "PersistenceSavePost",
     callback = function()
