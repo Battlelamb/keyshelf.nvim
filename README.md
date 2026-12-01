@@ -58,8 +58,8 @@ Example with a note: `basic = { "<leader>e", { "i / Esc", "type / stop" } }`. Ba
 There is one sidebar at a time. Toggling it from another tab page moves it to that tab.
 
 Sessions work both ways:
-- With persistence.nvim (the LazyVim default), keyshelf closes itself before a save and reopens after.
-- With a plain `:mksession`, the saved sidebar comes back as a fresh, working sidebar when the session loads.
+- With persistence.nvim (the LazyVim default), keyshelf closes itself before a save, so no empty windows are stored. It records whether it was open in `g:KeyshelfOpen`, which is saved with the session (needs `globals` in `'sessionoptions'`; LazyVim has it). Loading the session brings it back.
+- With a plain `:mksession`, the saved sidebar comes back as a fresh, working sidebar in the tab it was in.
 
 ## Similar plugins
 
@@ -74,7 +74,7 @@ keyshelf puts these together in one place that stays open: a search bar, keys yo
 - The sidebar never ends up alone. If you close the last code window, an empty one takes its place. `:q` in the last code window closes the sidebar so Neovim can exit. If the quit is refused (unsaved changes), the sidebar comes back.
 - Opened from a float, a file tree or a terminal, it uses the nearest normal code window. Keys are never typed into a terminal: in a tab with only a terminal (a shell or another program), Enter says so and runs nothing.
 - Leaving the search bar ends Insert mode, so typing never spills into your code.
-- The list refreshes when you switch buffers, when you enter it, and when a language server attaches.
+- The list refreshes when you switch buffers, when you enter it, when a language server attaches, and when you pause in the code window. That last one catches keys that plugins map a moment later; LazyVim's LSP keys are mapped that way.
 
 ## Test
 

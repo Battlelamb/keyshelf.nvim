@@ -28,8 +28,9 @@ In the search bar (always in Insert mode):
   <CR>, <Esc>           Back to the list.
 
 The list follows the code window: move to another buffer and its
-buffer-local keys appear. It also refreshes when you enter the list and when
-a language server attaches.
+buffer-local keys appear. It also refreshes when you enter the list, when a
+language server attaches, and on |CursorHold| in the code window (for keys
+that plugins map late, such as LazyVim's LSP keys).
 
 The sidebar never ends up alone. Closing the last code window puts an empty
 one in its place. |:quit| in the last code window closes the sidebar so
@@ -64,8 +65,10 @@ require("keyshelf").open()      Open (moves it to the current tab page).
 require("keyshelf").close()     Close.
 
 Sessions: with persistence.nvim, keyshelf closes itself before a save and
-reopens after. After a plain |:mksession|, loading the session gives back a
-fresh sidebar instead of empty windows.
+reopens after; whether it was open is kept in g:KeyshelfOpen, which the
+session saves ("globals" in 'sessionoptions'), so loading brings it back.
+After a plain |:mksession|, loading gives back a fresh sidebar in the tab
+it was saved in, instead of empty windows.
 
 Keys never run in a terminal window. In a tab with only a terminal, <CR>
 in the list shows a message and runs nothing.

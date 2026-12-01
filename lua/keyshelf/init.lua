@@ -280,6 +280,9 @@ local function build()
   })
 end
 
+-- True while the sidebar is closed only so Neovim can quit (see QuitPre).
+local closed_for_quit = false
+
 local autocmds = false
 local function ensure_autocmds()
   if autocmds then return end
@@ -306,7 +309,14 @@ local function ensure_autocmds()
   au("WinEnter", { callback = function() if api.nvim_get_current_win() == S.lwin then refresh() end end })
   au("LspAttach", {
     callback = function(ev)
-      if valid(S.prev) and api.nvim_win_get_buf(S.prev) == ev.buf then vim.schedule(refresh) end
+      if valid(S.prev) and api.nvim_win_get_buf(S.prev) == ev.buf then refresh_soon() end
+    end,
+  })
+  -- Some setups (LazyVim) map LSP keys a moment after LspAttach. A pause in the code window
+  -- picks up any key mapped late; draw() skips the redraw when nothing changed.
+  au("CursorHold", {
+    callback = function()
+      if valid(S.lwin) and api.nvim_get_current_win() == S.prev then refresh_soon() end
     end,
   })
   -- :q in the last code window closes the sidebar so Neovim can exit. If the quit is refused
@@ -322,8 +332,10 @@ local function ensure_autocmds()
         if valid(w) then pcall(api.nvim_win_close, w, true) end
       end
       S.swin, S.lwin = nil, nil
+      closed_for_quit = true
       -- Reopen if the tab survived: the quit was refused, or a help/quickfix window is left.
       vim.schedule(function()
+        closed_for_quit = false
         if api.nvim_tabpage_is_valid(tab) and tab == api.nvim_get_current_tabpage() and not valid(S.lwin) then
           M.open()
           if valid(cur) then api.nvim_set_current_win(cur) end
@@ -337,6 +349,8 @@ local function ensure_autocmds()
   au("User", {
     pattern = "PersistenceSavePre",
     callback = function()
+      -- Saved with the session ('sessionoptions' "globals"): the load brings the sidebar back.
+      vim.g.KeyshelfOpen = (valid(S.lwin) or closed_for_quit) and 1 or nil
       reopen = valid(S.lwin) and vim.v.exiting == vim.NIL
       M.close()
     end,
@@ -390,11 +404,11 @@ end
 -- :mksession with "blank" (the default) saves the sidebar; loading it recreates its windows as
 -- empty buffers named keyshelf://... Close those and open a fresh, working sidebar instead.
 function M.restore_session()
-  local found = false
+  local found -- the tab page the saved sidebar was in
   for _, w in ipairs(api.nvim_list_wins()) do
     local b = api.nvim_win_get_buf(w)
     if not is_sidebar(w) and api.nvim_buf_get_name(b):find("^keyshelf://") then
-      found = true
+      found = found or tab_of(w)
       pcall(api.nvim_win_close, w, true)
     end
   end
@@ -403,7 +417,17 @@ function M.restore_session()
       pcall(api.nvim_buf_delete, b, { force = true })
     end
   end
-  if found then M.open() end
+  local was_open = vim.g.KeyshelfOpen == 1
+  vim.g.KeyshelfOpen = nil
+  if not (found or was_open) or valid(S.lwin) then return end
+  local here = api.nvim_get_current_tabpage()
+  if found and api.nvim_tabpage_is_valid(found) and found ~= here then
+    api.nvim_set_current_tabpage(found) -- reopen where it was saved, then come back
+    M.open()
+    api.nvim_set_current_tabpage(here)
+  else
+    M.open()
+  end
 end
 
 -- One sidebar at a time: from another tab page, toggle moves it there instead of closing it.

@@ -13,6 +13,7 @@ end, { nargs = "?", complete = function() return { "search" } end, desc = "Toggl
 vim.api.nvim_create_autocmd("SessionLoadPost", {
   group = vim.api.nvim_create_augroup("keyshelf_session", { clear = true }),
   callback = function()
+    if vim.g.KeyshelfOpen == 1 then return require("keyshelf").restore_session() end
     for _, b in ipairs(vim.api.nvim_list_bufs()) do
       if vim.api.nvim_buf_get_name(b):find("^keyshelf://") then return require("keyshelf").restore_session() end
     end

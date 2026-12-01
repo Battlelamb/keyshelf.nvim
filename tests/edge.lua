@@ -332,4 +332,39 @@ local ms2 = (vim.uv.hrtime() - t1) / 1e6
 assert(ms2 < 500, ("23 :bufdo over 150 buffers took %d ms"):format(ms2))
 reset()
 
+-- 24. persistence.nvim: the open state is saved with the session and restored on load.
+reset()
+vim.cmd("Keyshelf")
+api.nvim_exec_autocmds("User", { pattern = "PersistenceSavePre" })
+assert(vim.g.KeyshelfOpen == 1, "24 open state recorded before save")
+api.nvim_exec_autocmds("User", { pattern = "PersistenceSavePost" })
+ks.close()
+api.nvim_exec_autocmds("User", { pattern = "PersistenceSavePre" })
+assert(vim.g.KeyshelfOpen == nil, "24 closed state recorded before save")
+api.nvim_exec_autocmds("User", { pattern = "PersistenceSavePost" })
+vim.g.KeyshelfOpen = 1
+api.nvim_exec_autocmds("SessionLoadPost", {})
+settle()
+assert(find() and vim.g.KeyshelfOpen == nil, "24 session load reopens it")
+reset()
+
+-- 25. Plain :mksession with the sidebar in tab 2 restores it in tab 2.
+vim.o.sessionoptions = "blank,buffers,curdir,folds,help,tabpages,winsize,terminal"
+local d2 = vim.fn.tempname()
+vim.fn.mkdir(d2, "p")
+vim.cmd("edit " .. d2 .. "/one.txt")
+vim.cmd("tabnew " .. d2 .. "/two.txt")
+vim.cmd("Keyshelf")
+vim.cmd("tabfirst")
+vim.cmd("mksession! " .. d2 .. "/s.vim")
+local out2 = d2 .. "/probe.txt"
+local probe2 = [[lua local r = {} for i, t in ipairs(vim.api.nvim_list_tabpages()) do local n = 0
+  for _, w in ipairs(vim.api.nvim_tabpage_list_wins(t)) do if vim.b[vim.api.nvim_win_get_buf(w)].keyshelf then n = n + 1 end end
+  r[#r+1] = "tab" .. i .. "=" .. n end local f = io.open(vim.env.KS_OUT, "w") f:write(table.concat(r, ",")) f:close()]]
+vim.system({ vim.v.progpath, "--headless", "--clean", "-u", "NONE", "--cmd", "set rtp^=" .. vim.fn.getcwd(),
+  "--cmd", "runtime plugin/keyshelf.lua", "-S", d2 .. "/s.vim", "+" .. probe2, "+qa!" }, { text = true, env = { KS_OUT = out2 } }):wait()
+local raw2 = table.concat(vim.fn.filereadable(out2) == 1 and vim.fn.readfile(out2) or {}, "")
+assert(raw2 == "tab1=0,tab2=2", "25 sidebar restored in its own tab, got " .. raw2)
+reset()
+
 print("keyshelf edge: ok")
