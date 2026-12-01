@@ -5,7 +5,8 @@ CONTENTS                                                    *keyshelf*
 
 A sidebar on the right with a search bar on top and two parts below:
 "Basic", the keys you pin, and "All", every normal-mode key that has a
-description, read live from the code window you came from.
+description, in Normal or Visual mode, read live from the code window you
+came from. Visual-only keys are marked "(visual)".
 
 ==============================================================================
 USAGE                                                       *:Keyshelf*
@@ -14,7 +15,8 @@ USAGE                                                       *:Keyshelf*
                         moves the sidebar there.
 
 In the list:
-  <CR>, double-click    Run the key in the code window.
+  <CR>, double-click    Run the key in the code window. A "(visual)" key
+                        runs on your last selection (|gv|).
   /                     Go to the search bar.
   za                    Fold or unfold a part.
   q                     Close.
@@ -50,7 +52,8 @@ require("keyshelf").toggle()    Same as |:Keyshelf|.
 require("keyshelf").open()      Open (moves it to the current tab page).
 require("keyshelf").close()     Close.
 
-Close it before saving a session (|:mksession|), or the session stores an
-empty window.
+Sessions: with persistence.nvim, keyshelf closes itself before a save and
+reopens after. Before a plain |:mksession|, call close(), or the session
+stores empty windows when 'sessionoptions' contains "blank" (the default).
 
  vim:tw=78:ts=8:ft=help:norl:

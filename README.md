@@ -9,12 +9,12 @@ A keys sidebar for Neovim that you can search. It stays open next to your code.
 │# Basic                       │  keys you pin, plus plain notes
 │<sp>gg     Lazygit (Root Dir) │
 │                              │
-│# All                         │  every normal-mode key with a description, read live
+│# All                         │  every normal and visual key with a description, read live
 │<sp>gb     Git Blame Line     │
 │<sp>gg     Lazygit (Root Dir) │
 ```
 
-- Press Enter or double-click a line to run that key in the window you came from.
+- Press Enter or double-click a line to run that key in the window you came from. Visual-only keys are marked `(visual)` and run on your last selection.
 - `za` folds a part, `q` closes, and `/` jumps to the search bar.
 - It opens by itself on wide screens. On narrow ones it waits until you open it.
 - No dependencies. Needs Neovim 0.11 or newer.
@@ -47,6 +47,8 @@ opts = {
 `:Keyshelf` toggles the sidebar. From Lua, use `require("keyshelf").toggle()`, `.open()` or `.close()`.
 
 There is one sidebar at a time. Toggling it from another tab page moves it to that tab.
+
+Sessions: with persistence.nvim (the LazyVim default), keyshelf closes itself before a session is saved and reopens after. With a plain `:mksession`, call `require("keyshelf").close()` first. Otherwise the session stores empty windows when `'sessionoptions'` contains `blank`, which is the Neovim default.
 
 ## Similar plugins
 

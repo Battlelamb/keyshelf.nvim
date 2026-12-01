@@ -66,3 +66,32 @@ assert(vim.tbl_contains(select(2, list()), "<sp>y      Local only"), "local key 
 vim.api.nvim_set_current_win((list()))
 assert(not pcall(vim.cmd, "edit README.md"), "sidebar window keeps its buffer")
 print("keyshelf smoke 2: ok")
+
+-- Visual keys: listed with "(visual)", run on the last selection; a key in both modes is listed once.
+vim.cmd("wincmd p")
+local vmode
+vim.keymap.set("x", "<leader>v", function() vmode = vim.fn.mode() end, { desc = "Visual thing" })
+vim.keymap.set({ "n", "x" }, "<leader>b", "<Nop>", { desc = "Both modes" })
+vim.api.nvim_buf_set_lines(0, 0, -1, false, { "one", "two" })
+vim.cmd("normal! Vj\27")
+vim.cmd("Keyshelf") vim.cmd("Keyshelf") -- reopen so the new keys are read
+local lw2, l2 = list()
+local row, both = nil, 0
+for i, l in ipairs(l2) do
+  if l == "<sp>v      Visual thing (visual)" then row = i end
+  if l:find("Both modes", 1, true) then both = both + 1 end
+end
+assert(row, "visual key listed and marked")
+assert(both == 1, "key in both modes listed once")
+vim.api.nvim_set_current_win(lw2)
+vim.api.nvim_win_set_cursor(lw2, { row, 0 })
+vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<CR>", true, false, true), "x", false)
+assert(vmode == "V", "visual key runs on the last selection, got " .. tostring(vmode))
+vim.cmd("normal! \27")
+
+-- persistence.nvim: closed before a save, reopened after.
+vim.api.nvim_exec_autocmds("User", { pattern = "PersistenceSavePre" })
+assert(wins() == 1, "closed for session save")
+vim.api.nvim_exec_autocmds("User", { pattern = "PersistenceSavePost" })
+assert(wins() == 3, "reopened after session save")
+print("keyshelf smoke 3: ok")

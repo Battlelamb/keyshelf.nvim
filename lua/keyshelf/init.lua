@@ -1,7 +1,7 @@
 -- keyshelf.nvim: a searchable keys sidebar.
 -- Layout: a one-line search bar on top, then "Basic" (keys you pin) and "All" (every
--- normal-mode key that has a description, read live). Enter or double-click runs a key in
--- the window you came from.
+-- normal- and visual-mode key that has a description, read live). Enter or double-click runs
+-- a key in the window you came from.
 local M = {}
 
 M.config = {
@@ -19,6 +19,12 @@ local function valid(w) return w and vim.api.nvim_win_is_valid(w) end
 local function show(lhs) return (lhs:gsub("<Space>", "<sp>"):gsub(" ", "<sp>")) end
 local function line(keys, text) return string.format("%-10s %s", keys, text) end
 
+-- mode "x" = visual-only key: marked "(visual)" (also searchable) and run on the last selection.
+local function entry(m, mode)
+  local text = line(show(m.lhs), (m.desc and m.desc ~= "" and m.desc) or m.rhs or "")
+  return { text = mode == "x" and text .. " (visual)" or text, lhs = m.lhs, mode = mode }
+end
+
 -- Runs inside the code window, so its buffer-local keys count.
 local function collect()
   local basic = {}
@@ -26,15 +32,21 @@ local function collect()
     if type(b) == "table" then
       basic[#basic + 1] = { text = line(b[1], b[2]) }
     else
-      local m = vim.fn.maparg(b, "n", false, true)
-      if m.lhs then basic[#basic + 1] = { text = line(show(m.lhs), m.desc or m.rhs or ""), lhs = m.lhs } end
+      local mode, m = "n", vim.fn.maparg(b, "n", false, true)
+      if not m.lhs then mode, m = "x", vim.fn.maparg(b, "x", false, true) end
+      if m.lhs then basic[#basic + 1] = entry(m, mode) end
     end
   end
   local all, seen = {}, {}
-  for _, m in ipairs(vim.list_extend(vim.api.nvim_buf_get_keymap(0, "n"), vim.api.nvim_get_keymap("n"))) do
-    if m.desc and m.desc ~= "" and not m.lhs:find("<Plug>") and not seen[m.lhs] then
-      seen[m.lhs] = true
-      all[#all + 1] = { text = line(show(m.lhs), m.desc), lhs = m.lhs }
+  for _, mode in ipairs({ "n", "x" }) do
+    for _, m in ipairs(vim.list_extend(vim.api.nvim_buf_get_keymap(0, mode), vim.api.nvim_get_keymap(mode))) do
+      -- lhs+desc: a key mapped in both modes is listed once, as normal.
+      -- mode+lhs: a buffer-local key hides the global one it overrides.
+      local id = m.lhs .. "\0" .. (m.desc or "")
+      if m.desc and m.desc ~= "" and not m.lhs:find("<Plug>") and not seen[id] and not seen[mode .. m.lhs] then
+        seen[id], seen[mode .. m.lhs] = true, true
+        all[#all + 1] = entry(m, mode)
+      end
     end
   end
   table.sort(all, function(a, b) return a.text < b.text end)
@@ -51,7 +63,7 @@ local function render()
     for _, it in ipairs(list) do
       if q == "" or it.text:lower():find(q, 1, true) then
         out[#out + 1] = it.text
-        act[#out] = it.lhs
+        act[#out] = it.lhs and it
       end
     end
   end
@@ -74,10 +86,11 @@ function M.close()
 end
 
 local function run()
-  local lhs = S.act and S.act[vim.api.nvim_win_get_cursor(0)[1]]
-  if not lhs then return end
+  local it = S.act and S.act[vim.api.nvim_win_get_cursor(0)[1]]
+  if not it then return end
   if valid(S.prev) then vim.api.nvim_set_current_win(S.prev) end
-  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(lhs, true, false, true), "m", false)
+  local keys = vim.api.nvim_replace_termcodes(it.lhs, true, false, true)
+  vim.api.nvim_feedkeys((it.mode == "x" and "gv" or "") .. keys, "m", false)
 end
 
 local function scratch()
@@ -176,6 +189,25 @@ function M.setup(opts)
         S.prev = w
         render()
       end
+    end,
+  })
+  -- Sessions: with "blank" in 'sessionoptions' (the Neovim default) the sidebar would be saved
+  -- as empty windows. Neovim has no pre-save event; persistence.nvim (LazyVim) has one.
+  local reopen = false
+  vim.api.nvim_create_autocmd("User", {
+    group = group,
+    pattern = "PersistenceSavePre",
+    callback = function()
+      reopen = valid(S.lwin) and vim.v.exiting == vim.NIL
+      M.close()
+    end,
+  })
+  vim.api.nvim_create_autocmd("User", {
+    group = group,
+    pattern = "PersistenceSavePost",
+    callback = function()
+      if reopen then M.open() end
+      reopen = false
     end,
   })
   -- :q must not leave the sidebar as the last window.
