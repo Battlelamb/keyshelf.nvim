@@ -300,4 +300,36 @@ assert(stray == 0, "20 no stray sidebar windows after close")
 reset()
 
 
+-- 21. Opening never deletes a user's buffer that happens to use the name.
+reset()
+local ub = api.nvim_create_buf(true, false)
+api.nvim_buf_set_name(ub, "keyshelf://list")
+api.nvim_buf_set_lines(ub, 0, -1, false, { "my notes" })
+vim.bo[ub].modified = false
+vim.cmd("Keyshelf")
+assert(api.nvim_buf_is_valid(ub) and api.nvim_buf_get_lines(ub, 0, 1, false)[1] == "my notes", "21 user buffer kept")
+reset()
+pcall(api.nvim_buf_delete, ub, { force = true })
+
+-- 22. The sidebar is never bound to the code window or given its winbar/highlights.
+vim.wo.scrollbind, vim.wo.cursorbind, vim.wo.winbar, vim.wo.winhighlight = true, true, "BAR", "Normal:Search"
+vim.cmd("Keyshelf")
+s, l = find()
+for _, w in ipairs({ s, l }) do
+  assert(not vim.wo[w].scrollbind and not vim.wo[w].cursorbind and vim.wo[w].winhighlight == "", "22 no binds or highlights")
+end
+assert(vim.wo[l].winbar == "", "22 list has no winbar")
+vim.wo.scrollbind, vim.wo.cursorbind, vim.wo.winbar, vim.wo.winhighlight = false, false, "", ""
+reset()
+
+-- 23. :bufdo over many buffers with the sidebar open stays fast (refresh is coalesced).
+for i = 1, 2000 do vim.keymap.set("n", "<leader>q" .. i, "<Nop>", { desc = "Bulk " .. i }) end
+for i = 1, 150 do vim.cmd("badd ks_bulk_" .. i) end
+vim.cmd("Keyshelf")
+local t1 = vim.uv.hrtime()
+vim.cmd("silent bufdo let b:x = 1")
+local ms2 = (vim.uv.hrtime() - t1) / 1e6
+assert(ms2 < 500, ("23 :bufdo over 150 buffers took %d ms"):format(ms2))
+reset()
+
 print("keyshelf edge: ok")

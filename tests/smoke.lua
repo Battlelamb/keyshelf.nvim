@@ -59,8 +59,10 @@ vim.cmd("edit ks_test_a")
 local b1 = vim.api.nvim_get_current_buf()
 vim.keymap.set("n", "<leader>y", "<Nop>", { buffer = 0, desc = "Local only" })
 vim.cmd("edit ks_test_b") -- named buffers: an empty unnamed one is reused and loses its maps
+vim.wait(30, function() return false end)
 assert(not vim.tbl_contains(select(2, list()), "<sp>y      Local only"), "other buffer: no local key")
 vim.cmd("buffer " .. b1)
+vim.wait(30, function() return false end) -- the refresh after BufEnter is scheduled
 assert(vim.tbl_contains(select(2, list()), "<sp>y      Local only"), "local key listed after BufEnter")
 -- winfixbuf: :edit in the list window fails instead of replacing the sidebar.
 vim.api.nvim_set_current_win((list()))

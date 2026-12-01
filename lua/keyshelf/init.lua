@@ -22,12 +22,13 @@ local S = {}
 local WO = {
   winfixwidth = true, winfixbuf = true, number = false, relativenumber = false, signcolumn = "no",
   wrap = false, statuscolumn = "", foldcolumn = "0", spell = false, list = false,
-  colorcolumn = "", cursorcolumn = false,
+  colorcolumn = "", cursorcolumn = false, scrollbind = false, cursorbind = false, winhighlight = "",
+  conceallevel = 0,
 }
 
 -- Set only on the sidebar windows. Plain vim.wo[w].x = v also writes the option's global value,
 -- which every later split (and the code window rebuilt by ensure_code_window) would inherit.
-local LIST_WO = { cursorline = true, foldmethod = "expr", foldexpr = "getline(v:lnum)=~'^# '?'>1':'1'", foldlevel = 99 }
+local LIST_WO = { winbar = "", cursorline = true, foldmethod = "expr", foldexpr = "getline(v:lnum)=~'^# '?'>1':'1'", foldlevel = 99 }
 local SEARCH_WO = { winbar = " Search keys (/)", winfixheight = true }
 
 local api = vim.api
@@ -133,6 +134,16 @@ local function refresh()
   draw()
 end
 
+local pending = false
+local function refresh_soon()
+  if pending then return end
+  pending = true
+  vim.schedule(function()
+    pending = false
+    refresh()
+  end)
+end
+
 -- The sidebar must never be the only thing left in its tab: add an empty code window first.
 local function ensure_code_window()
   local anchor = valid(S.lwin) and S.lwin or valid(S.swin) and S.swin or nil
@@ -194,7 +205,8 @@ local function scratch(name)
   -- A leftover buffer with this name (from :split in the list, or a loaded session) would make
   -- the name taken; it is only ever an old sidebar buffer, so drop it.
   for _, old in ipairs(api.nvim_list_bufs()) do
-    if api.nvim_buf_get_name(old) == "keyshelf://" .. name and (vim.b[old].keyshelf or not vim.bo[old].modified) then
+    local empty = api.nvim_buf_line_count(old) == 1 and api.nvim_buf_get_lines(old, 0, 1, false)[1] == ""
+    if api.nvim_buf_get_name(old) == "keyshelf://" .. name and (vim.b[old].keyshelf or (empty and not vim.bo[old].modified)) then
       pcall(api.nvim_buf_delete, old, { force = true })
     end
   end
@@ -231,7 +243,14 @@ local function build()
   end
   local function map(buf, modes, lhs, fn) vim.keymap.set(modes, lhs, fn, { buffer = buf, nowait = true }) end
   map(S.lbuf, "n", "<CR>", run)
-  map(S.lbuf, "n", "<2-LeftMouse>", run)
+  -- A click below the last line puts the cursor on the last item: only run what was clicked.
+  map(S.lbuf, "n", "<2-LeftMouse>", function()
+    -- getmousepos().line reports the last line for clicks below the text, so check that the
+    -- clicked screen row really is that line's row.
+    local mp = vim.fn.getmousepos()
+    if mp.winid ~= S.lwin or mp.line == 0 then return end
+    if vim.fn.screenpos(S.lwin, mp.line, 1).row == mp.screenrow then run() end
+  end)
   map(S.lbuf, "n", "/", function() api.nvim_set_current_win(S.swin) end)
   map(S.lbuf, "n", "q", M.close)
   map(S.sbuf, { "n", "i" }, "<CR>", to_list)
@@ -276,7 +295,7 @@ local function ensure_autocmds()
       if not valid(S.lwin) or tab_of(w) ~= tab_of(S.lwin) then return end
       if is_code(w) then
         S.prev = w
-        refresh()
+        refresh_soon()
       elseif w == S.prev then
         S.prev = nil -- the code window now shows a terminal or similar: stop targeting it
       end
