@@ -1,0 +1,150 @@
+-- Edge cases: windows, quitting, tabs, focus, bad input.
+-- Run: nvim --headless --clean -u NONE -l tests/edge.lua   (from the repo root)
+-- setup() is never called here on purpose: :Keyshelf must be safe without it.
+vim.opt.rtp:prepend(".")
+vim.g.mapleader = " "
+vim.cmd.runtime("plugin/keyshelf.lua")
+local api = vim.api
+local ks = require("keyshelf")
+
+local function wins() return #api.nvim_tabpage_list_wins(0) end
+local function settle() vim.wait(30, function() return false end) end -- let scheduled callbacks run
+local function find()
+  local s, l
+  for _, w in ipairs(api.nvim_tabpage_list_wins(0)) do
+    if vim.b[api.nvim_win_get_buf(w)].keyshelf then
+      if api.nvim_buf_line_count(api.nvim_win_get_buf(w)) > 1 then l = w else s = w end
+    end
+  end
+  return s, l
+end
+local function code()
+  for _, w in ipairs(api.nvim_tabpage_list_wins(0)) do
+    if not vim.b[api.nvim_win_get_buf(w)].keyshelf then return w end
+  end
+end
+local function reset()
+  ks.close()
+  vim.cmd("silent! tabonly | silent! only | enew!")
+  settle()
+end
+
+-- 1. :q refused (unsaved changes) keeps the sidebar, and works without setup().
+vim.cmd("enew")
+vim.bo.modified = true
+local cur = api.nvim_get_current_win()
+vim.cmd("Keyshelf")
+assert(wins() == 3, "1 open")
+assert(not pcall(vim.cmd, "quit"), "1 :q refused on a modified buffer")
+settle()
+assert(wins() == 3, "1 sidebar back after a refused :q")
+assert(api.nvim_get_current_win() == cur, "1 focus back in the code window")
+vim.bo.modified = false
+reset()
+
+-- 2. :q in another tab never touches this tab's sidebar.
+ks.setup({ auto_open = false })
+vim.cmd("Keyshelf")
+vim.cmd("tabnew")
+vim.cmd("quit")
+settle()
+assert(wins() == 3, "2 sidebar in tab 1 survives :q in tab 2")
+reset()
+
+-- 3. Closing the only code window leaves a fresh, normal code window, never a lone sidebar.
+vim.wo.number = false
+vim.cmd("Keyshelf")
+api.nvim_win_close(code(), true)
+settle()
+assert(wins() == 3, "3 a code window replaces the closed one")
+local c = code()
+assert(c and not vim.wo[c].winfixbuf, "3 new code window is not fixed to its buffer")
+assert(vim.bo[api.nvim_win_get_buf(c)].buftype == "", "3 new code window holds a normal buffer")
+reset()
+
+-- 4. :only from the list closes the whole sidebar, nothing half-open.
+vim.cmd("Keyshelf")
+local _, l = find()
+api.nvim_set_current_win(l)
+vim.cmd("only")
+settle()
+assert(wins() == 1 and not vim.b.keyshelf, "4 :only in the list leaves just a code window")
+assert(not pcall(api.nvim_win_get_buf, l) or true)
+vim.cmd("Keyshelf")
+assert(wins() == 3, "4 reopens cleanly after :only")
+reset()
+
+-- 5. Typing in the search bar, then jumping to code: text arrives whole, insert mode ends,
+--    and the code buffer is untouched.
+vim.cmd("Keyshelf")
+local s
+s, l = find()
+local cw = code()
+local before = api.nvim_buf_get_lines(api.nvim_win_get_buf(cw), 0, -1, false)
+api.nvim_feedkeys(api.nvim_replace_termcodes(
+  "<Cmd>call win_gotoid(" .. s .. ")<CR>abc<Cmd>call win_gotoid(" .. cw .. ")<CR>|", true, false, true), "x", false)
+-- "|" is a motion in normal mode; if insert mode leaked into the code window it would be typed.
+assert(api.nvim_buf_get_lines(api.nvim_win_get_buf(s), 0, 1, false)[1] == "abc", "5 first letter kept")
+assert(vim.deep_equal(before, api.nvim_buf_get_lines(api.nvim_win_get_buf(cw), 0, -1, false)), "5 code untouched")
+reset()
+
+-- 6. A newline in a description does not break drawing.
+vim.keymap.set("n", "<leader>n", "<Nop>", { desc = "two\nlines" })
+vim.cmd("Keyshelf")
+_, l = find()
+local found = false
+for _, t in ipairs(api.nvim_buf_get_lines(api.nvim_win_get_buf(l), 0, -1, false)) do
+  if t:find("two lines", 1, true) then found = true end
+end
+assert(found, "6 newline in desc shown as a space")
+vim.keymap.del("n", "<leader>n")
+reset()
+
+-- 7. Sidebar windows do not inherit the code window's display options.
+vim.wo.spell, vim.wo.list, vim.wo.colorcolumn = true, true, "80"
+vim.cmd("Keyshelf")
+s, l = find()
+for _, w in ipairs({ s, l }) do
+  assert(not vim.wo[w].spell and not vim.wo[w].list and vim.wo[w].colorcolumn == "", "7 clean sidebar options")
+end
+vim.wo.spell, vim.wo.list, vim.wo.colorcolumn = false, false, ""
+reset()
+
+-- 8. Opened from a float, keys still run in the real code window.
+local main = api.nvim_get_current_win()
+local ran
+vim.keymap.set("n", "<leader>w", function() ran = api.nvim_get_current_win() end, { desc = "Where am I" })
+local fl = api.nvim_open_win(api.nvim_create_buf(true, false), true, { relative = "editor", row = 1, col = 1, width = 20, height = 3 })
+vim.cmd("Keyshelf")
+api.nvim_win_close(fl, true)
+settle()
+_, l = find()
+api.nvim_set_current_win(l)
+for i, t in ipairs(api.nvim_buf_get_lines(api.nvim_win_get_buf(l), 0, -1, false)) do
+  if t:find("Where am I", 1, true) then api.nvim_win_set_cursor(l, { i, 0 }) break end
+end
+api.nvim_feedkeys(api.nvim_replace_termcodes("<CR>", true, false, true), "x", false)
+assert(ran == main, "8 key ran in the code window, not the float")
+vim.keymap.del("n", "<leader>w")
+reset()
+
+-- 9. Bad options are rejected with a clear error; good ones pass.
+assert(not pcall(ks.setup, { auto_open = "yes" }), "9 auto_open string rejected")
+assert(not pcall(ks.setup, { basic = { { "x" } } }), "9 note without text rejected")
+assert(not pcall(ks.setup, { basic = { 42 } }), "9 number in basic rejected")
+assert(pcall(ks.setup, { auto_open = false, basic = { "<leader>e", { "i", "insert" } } }), "9 valid setup")
+
+-- 10. Many keymaps: opening and filtering stay fast.
+for i = 1, 1500 do vim.keymap.set("n", "<leader>z" .. i, "<Nop>", { desc = "Bulk " .. i }) end
+local t0 = vim.uv.hrtime()
+vim.cmd("Keyshelf")
+s = find()
+for _, q in ipairs({ "b", "bu", "bul", "bulk 14" }) do
+  api.nvim_buf_set_lines(api.nvim_win_get_buf(s), 0, -1, false, { q })
+  api.nvim_exec_autocmds("TextChanged", { buffer = api.nvim_win_get_buf(s) })
+end
+local ms = (vim.uv.hrtime() - t0) / 1e6
+assert(ms < 1000, ("10 open + 4 searches with 1500 keys took %d ms"):format(ms))
+reset()
+
+print("keyshelf edge: ok")

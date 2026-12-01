@@ -4,9 +4,9 @@
 CONTENTS                                                    *keyshelf*
 
 A sidebar on the right with a search bar on top and two parts below:
-"Basic", the keys you pin, and "All", every normal-mode key that has a
-description, in Normal or Visual mode, read live from the code window you
-came from. Visual-only keys are marked "(visual)".
+"Basic", the keys you pin, and "All", every Normal- and Visual-mode key that
+has a description, read live from the code window you came from. Visual-only
+keys are marked "(visual)".
 
 ==============================================================================
 USAGE                                                       *:Keyshelf*
@@ -26,16 +26,24 @@ In the search bar (always in Insert mode):
   <CR>, <Esc>           Back to the list.
 
 The list follows the code window: move to another buffer and its
-buffer-local keys appear.
+buffer-local keys appear. It also refreshes when you enter the list and when
+a language server attaches.
+
+The sidebar never ends up alone. Closing the last code window puts an empty
+one in its place. |:quit| in the last code window closes the sidebar so
+Neovim can exit; if the quit is refused, the sidebar comes back.
 
 ==============================================================================
 SETUP                                                       *keyshelf.setup()*
+
+Optional: |:Keyshelf| works without it. Needed for auto-open.
 
 >lua
   require("keyshelf").setup({
     width = 36,
     -- Open on startup when the screen has at least this many columns.
-    -- false: never.
+    -- true: always. false: never. Never in diff mode or as a git commit
+    -- or rebase editor, and only once per session.
     auto_open = 120,
     -- A string is a real key: shown with its live description, runnable.
     -- A { keys, text } table is a plain note. Unmapped keys are skipped.

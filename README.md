@@ -16,7 +16,7 @@ A keys sidebar for Neovim that you can search. It stays open next to your code.
 
 - Press Enter or double-click a line to run that key in the window you came from. Visual-only keys are marked `(visual)` and run on your last selection.
 - `za` folds a part, `q` closes, and `/` jumps to the search bar.
-- It opens by itself on wide screens. On narrow ones it waits until you open it.
+- It opens by itself on wide screens (needs `setup()`). On narrow ones it waits until you open it. It never opens by itself in diff mode or as a git commit editor.
 - No dependencies. Needs Neovim 0.11 or newer.
 
 ## Install (lazy.nvim)
@@ -32,15 +32,19 @@ A keys sidebar for Neovim that you can search. It stays open next to your code.
 
 ## Options
 
+`setup()` is optional: `:Keyshelf` works without it. Call it to change these defaults or to get auto-open.
+
 ```lua
 opts = {
   width = 36,
-  auto_open = 120, -- open on startup when the screen has at least this many columns; false = never
+  auto_open = 120, -- open on startup when the screen has at least this many columns; true = always, false = never
   -- A string is a real key, shown with its live description and runnable.
   -- A { keys, text } table is a plain note. Unmapped keys are skipped.
-  basic = { "<leader><space>", "<leader>e", "<leader>bd", "<leader>gg", { "i / Esc", "type / stop" } },
+  basic = { "<leader><space>", "<leader>e", "<leader>bd", "<leader>gg" },
 }
 ```
+
+Example with a note: `basic = { "<leader>e", { "i / Esc", "type / stop" } }`. Bad options raise an error from `setup()`.
 
 ## API
 
@@ -58,8 +62,16 @@ Sessions: with persistence.nvim (the LazyVim default), keyshelf closes itself be
 
 keyshelf puts these together in one place that stays open: a search bar, keys you pin with their live descriptions, every key listed below, and Enter to run one.
 
+## Behaviour
+
+- The sidebar never ends up alone. If you close the last code window, an empty one takes its place. `:q` in the last code window closes the sidebar so Neovim can exit. If the quit is refused (unsaved changes), the sidebar comes back.
+- Opened from a float, a file tree or a terminal, it uses the nearest normal code window.
+- Leaving the search bar ends Insert mode, so typing never spills into your code.
+- The list refreshes when you switch buffers, when you enter it, and when a language server attaches.
+
 ## Test
 
 ```sh
 nvim --headless --clean -u NONE -l tests/smoke.lua
+nvim --headless --clean -u NONE -l tests/edge.lua
 ```
