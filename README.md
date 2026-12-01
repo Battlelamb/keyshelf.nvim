@@ -25,7 +25,10 @@ A keys sidebar for Neovim that you can search. It stays open next to your code.
 {
   "Battlelamb/keyshelf.nvim",
   lazy = false, -- needed for auto-open; the plugin is one small file
-  keys = { { "<leader>k", "<cmd>Keyshelf<cr>", desc = "Keys sidebar" } },
+  keys = {
+    { "<leader>k", "<cmd>Keyshelf<cr>", desc = "Keys sidebar" },
+    { "<leader>K", "<cmd>Keyshelf search<cr>", desc = "Search keys" },
+  },
   opts = {},
 }
 ```
@@ -48,11 +51,15 @@ Example with a note: `basic = { "<leader>e", { "i / Esc", "type / stop" } }`. Ba
 
 ## API
 
-`:Keyshelf` toggles the sidebar. From Lua, use `require("keyshelf").toggle()`, `.open()` or `.close()`.
+- `:Keyshelf` toggles the sidebar.
+- `:Keyshelf search` opens it if needed and starts a new, empty search. Inside the list, `/` jumps to the search bar and keeps the text, so you can refine it.
+- From Lua: `require("keyshelf").toggle()`, `.search()`, `.open()`, `.close()`.
 
 There is one sidebar at a time. Toggling it from another tab page moves it to that tab.
 
-Sessions: with persistence.nvim (the LazyVim default), keyshelf closes itself before a session is saved and reopens after. With a plain `:mksession`, call `require("keyshelf").close()` first. Otherwise the session stores empty windows when `'sessionoptions'` contains `blank`, which is the Neovim default.
+Sessions work both ways:
+- With persistence.nvim (the LazyVim default), keyshelf closes itself before a save and reopens after.
+- With a plain `:mksession`, the saved sidebar comes back as a fresh, working sidebar when the session loads.
 
 ## Similar plugins
 
@@ -65,7 +72,7 @@ keyshelf puts these together in one place that stays open: a search bar, keys yo
 ## Behaviour
 
 - The sidebar never ends up alone. If you close the last code window, an empty one takes its place. `:q` in the last code window closes the sidebar so Neovim can exit. If the quit is refused (unsaved changes), the sidebar comes back.
-- Opened from a float, a file tree or a terminal, it uses the nearest normal code window.
+- Opened from a float, a file tree or a terminal, it uses the nearest normal code window. Keys are never typed into a terminal: in a tab with only a terminal (a shell or another program), Enter says so and runs nothing.
 - Leaving the search bar ends Insert mode, so typing never spills into your code.
 - The list refreshes when you switch buffers, when you enter it, and when a language server attaches.
 

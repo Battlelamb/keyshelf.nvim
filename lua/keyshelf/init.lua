@@ -34,7 +34,7 @@ local function tab_of(w) return api.nvim_win_get_tabpage(w) end
 local function is_code(w)
   if not valid(w) or is_sidebar(w) or api.nvim_win_get_config(w).relative ~= "" then return false end
   local b = api.nvim_win_get_buf(w)
-  return vim.bo[b].buftype == "" and not vim.b[b].keyshelf
+  return vim.bo[b].buftype == "" and not vim.b[b].keyshelf and not api.nvim_buf_get_name(b):find("^keyshelf://")
 end
 
 -- The best code window in a tab: the current one, the previous one, then any.
@@ -167,14 +167,17 @@ local function run()
   local it = S.act and S.act[api.nvim_win_get_cursor(0)[1]]
   if not it then return end
   local w = valid(S.prev) and S.prev or code_win(tab_of(S.lwin))
-  if not w then return end
+  -- Never feed keys into a terminal: the program running there would receive them as typing.
+  if not w then return vim.notify("keyshelf: no code window in this tab to run " .. it.lhs, vim.log.levels.INFO) end
   api.nvim_set_current_win(w)
   local keys = api.nvim_replace_termcodes(it.lhs, true, false, true)
   api.nvim_feedkeys((it.mode == "x" and "gv" or "") .. keys, "m", false)
 end
 
-local function scratch()
+-- The names let a restored session be recognised (see M.restore_session).
+local function scratch(name)
   local b = api.nvim_create_buf(false, true)
+  pcall(api.nvim_buf_set_name, b, "keyshelf://" .. name)
   vim.bo[b].bufhidden = "wipe"
   vim.b[b].keyshelf = true
   vim.b[b].completion = false -- no completion popup over the search bar (blink.cmp)
@@ -188,7 +191,7 @@ local function new_win(buf, cfg)
 end
 
 local function build()
-  S.lbuf, S.sbuf = scratch(), scratch()
+  S.lbuf, S.sbuf = scratch("list"), scratch("search")
   S.lwin = new_win(S.lbuf, { split = "right", win = -1, width = M.config.width })
   S.swin = new_win(S.sbuf, { split = "above", win = S.lwin, height = 1 })
   vim.wo[S.swin].winbar = " Search keys (/)"
@@ -306,6 +309,35 @@ function M.open()
     return vim.notify("keyshelf: " .. (tostring(err):match("E%d+:[^\n]*") or tostring(err)), vim.log.levels.WARN)
   end
   refresh()
+end
+
+-- Open (if needed) and put the cursor in an empty search bar, ready for a new search.
+-- (/ in the list keeps the current text, to refine it.)
+function M.search()
+  if not (valid(S.swin) and tab_of(S.swin) == api.nvim_get_current_tabpage()) then M.open() end
+  if not valid(S.swin) then return end
+  api.nvim_buf_set_lines(S.sbuf, 0, -1, false, { "" })
+  draw()
+  api.nvim_set_current_win(S.swin)
+end
+
+-- :mksession with "blank" (the default) saves the sidebar; loading it recreates its windows as
+-- empty buffers named keyshelf://... Close those and open a fresh, working sidebar instead.
+function M.restore_session()
+  local found = false
+  for _, w in ipairs(api.nvim_list_wins()) do
+    local b = api.nvim_win_get_buf(w)
+    if not is_sidebar(w) and api.nvim_buf_get_name(b):find("^keyshelf://") then
+      found = true
+      pcall(api.nvim_win_close, w, true)
+    end
+  end
+  for _, b in ipairs(api.nvim_list_bufs()) do
+    if not vim.b[b].keyshelf and api.nvim_buf_get_name(b):find("^keyshelf://") then
+      pcall(api.nvim_buf_delete, b, { force = true })
+    end
+  end
+  if found then M.open() end
 end
 
 -- One sidebar at a time: from another tab page, toggle moves it there instead of closing it.

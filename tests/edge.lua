@@ -147,4 +147,61 @@ local ms = (vim.uv.hrtime() - t0) / 1e6
 assert(ms < 1000, ("10 open + 4 searches with 1500 keys took %d ms"):format(ms))
 reset()
 
+-- 11. :mksession with the default 'sessionoptions' (includes "blank"): loading the session in a
+--     fresh Neovim gives a working sidebar, not empty windows.
+vim.o.sessionoptions = "blank,buffers,curdir,folds,help,tabpages,winsize,terminal"
+local dir = vim.fn.tempname()
+vim.fn.mkdir(dir, "p")
+vim.cmd("edit " .. dir .. "/code.txt")
+vim.cmd("Keyshelf")
+vim.cmd("mksession! " .. dir .. "/s.vim")
+local probe = [[lua local r = {} for _, w in ipairs(vim.api.nvim_list_wins()) do local b = vim.api.nvim_win_get_buf(w)
+  local n = vim.api.nvim_buf_get_name(b) r[#r+1] = (vim.b[b].keyshelf and "KS" or (n:find("keyshelf://") and "STALE" or (n == "" and "EMPTY" or "FILE")))
+  end io.write(table.concat(r, ","))]]
+local res = vim.system({ "nvim", "--headless", "--clean", "-u", "NONE", "--cmd", "set rtp^=" .. vim.fn.getcwd(),
+  "--cmd", "runtime plugin/keyshelf.lua", "-S", dir .. "/s.vim", "+" .. probe, "+qa!" }, { text = true }):wait()
+local got = vim.split((res.stdout or "") .. (res.stderr or ""), ",")
+table.sort(got)
+assert(table.concat(got, ",") == "FILE,KS,KS", "11 session restores code + sidebar, got: " .. (res.stdout or "") .. (res.stderr or ""))
+reset()
+
+-- 12. A tab with only a terminal: Enter never types the key into the terminal.
+vim.cmd("terminal")
+local term = api.nvim_get_current_win()
+vim.cmd("only")
+local tbuf = api.nvim_get_current_buf()
+local sent = false
+local orig = vim.api.nvim_chan_send
+vim.api.nvim_chan_send = function(...) sent = true return orig(...) end
+vim.cmd("Keyshelf")
+_, l = find()
+api.nvim_set_current_win(l)
+local in_all = false
+for i, t in ipairs(api.nvim_buf_get_lines(api.nvim_win_get_buf(l), 0, -1, false)) do
+  if in_all and t ~= "" then api.nvim_win_set_cursor(l, { i, 0 }) break end
+  if t == "# All" then in_all = true end
+end
+local msgs = {}
+local notify = vim.notify
+vim.notify = function(m) msgs[#msgs + 1] = m end
+api.nvim_feedkeys(api.nvim_replace_termcodes("<CR>", true, false, true), "x", false)
+vim.notify, vim.api.nvim_chan_send = notify, orig
+assert(not sent and api.nvim_get_current_win() == l, "12 nothing sent to the terminal, cursor stays in the list")
+assert(msgs[1] and msgs[1]:find("no code window", 1, true), "12 says why nothing ran")
+ks.close()
+vim.cmd("enew!")
+pcall(api.nvim_buf_delete, tbuf, { force = true })
+reset()
+
+-- 13. :Keyshelf search opens the sidebar if needed and puts the cursor in the search bar,
+--     ready to type.
+-- Typed like a user: the command, then "gg" (a motion in normal mode; here it must be text).
+api.nvim_feedkeys(api.nvim_replace_termcodes(":Keyshelf search<CR>gg", true, false, true), "xt", false)
+s = find()
+assert(s, "13 sidebar opened")
+assert(api.nvim_buf_get_lines(api.nvim_win_get_buf(s), 0, 1, false)[1] == "gg", "13 search bar takes typing")
+api.nvim_feedkeys(api.nvim_replace_termcodes("<Esc>:Keyshelf search<CR>dd", true, false, true), "xt", false)
+assert(api.nvim_buf_get_lines(api.nvim_win_get_buf(s), 0, 1, false)[1] == "dd", "13 a new search starts empty")
+reset()
+
 print("keyshelf edge: ok")

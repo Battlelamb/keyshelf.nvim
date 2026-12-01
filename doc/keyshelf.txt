@@ -13,11 +13,12 @@ USAGE                                                       *:Keyshelf*
 
 :Keyshelf               Show or hide the sidebar. From another tab page it
                         moves the sidebar there.
+:Keyshelf search        Open it if needed and start a new, empty search.
 
 In the list:
   <CR>, double-click    Run the key in the code window. A "(visual)" key
                         runs on your last selection (|gv|).
-  /                     Go to the search bar.
+  /                     Go to the search bar (keeps the text).
   za                    Fold or unfold a part.
   q                     Close.
 
@@ -57,11 +58,15 @@ maps late are already there.
 LUA API                                                     *keyshelf-api*
 
 require("keyshelf").toggle()    Same as |:Keyshelf|.
+require("keyshelf").search()    Same as |:Keyshelf| search.
 require("keyshelf").open()      Open (moves it to the current tab page).
 require("keyshelf").close()     Close.
 
 Sessions: with persistence.nvim, keyshelf closes itself before a save and
-reopens after. Before a plain |:mksession|, call close(), or the session
-stores empty windows when 'sessionoptions' contains "blank" (the default).
+reopens after. After a plain |:mksession|, loading the session gives back a
+fresh sidebar instead of empty windows.
+
+Keys never run in a terminal window. In a tab with only a terminal, <CR>
+in the list shows a message and runs nothing.
 
  vim:tw=78:ts=8:ft=help:norl:
