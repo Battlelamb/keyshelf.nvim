@@ -90,7 +90,8 @@ end
 
 local function win(buf, cfg)
   local w = vim.api.nvim_open_win(buf, false, cfg)
-  for k, v in pairs({ winfixwidth = true, number = false, relativenumber = false, signcolumn = "no", wrap = false }) do
+  -- winfixbuf: a file opened from elsewhere (tree, picker) never lands in the sidebar.
+  for k, v in pairs({ winfixwidth = true, winfixbuf = true, number = false, relativenumber = false, signcolumn = "no", wrap = false }) do
     vim.wo[w][k] = v
   end
   return w
@@ -108,7 +109,10 @@ function M.open()
   vim.wo[S.lwin].foldmethod = "expr"
   vim.wo[S.lwin].foldexpr = "getline(v:lnum)=~'^# '?'>1':'1'"
   vim.wo[S.lwin].foldlevel = 99
-  vim.api.nvim_win_call(S.lwin, function() vim.fn.matchadd("Title", "^# .*") end)
+  vim.api.nvim_win_call(S.lwin, function()
+    vim.fn.matchadd("Special", [[^\S\+]])
+    vim.fn.matchadd("Title", "^# .*", 20)
+  end)
 
   local function to_list()
     vim.cmd("stopinsert")
@@ -124,8 +128,16 @@ function M.open()
   -- The search bar is for typing: in normal mode letters would run as commands.
   vim.api.nvim_create_autocmd("BufEnter", { buffer = S.sbuf, command = "startinsert!" })
   vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, { buffer = S.sbuf, callback = render })
-  for _, w in ipairs({ S.swin, S.lwin }) do -- closing either window closes the pair
-    vim.api.nvim_create_autocmd("WinClosed", { pattern = tostring(w), once = true, callback = vim.schedule_wrap(M.close) })
+  -- Closing either window closes the pair. Only this pair: a newer sidebar must survive.
+  local pair = { S.swin, S.lwin }
+  local function close_pair()
+    for _, w in ipairs(pair) do
+      if valid(w) then pcall(vim.api.nvim_win_close, w, true) end
+    end
+    if S.lwin == pair[2] then S.swin, S.lwin = nil, nil end
+  end
+  for _, w in ipairs(pair) do
+    vim.api.nvim_create_autocmd("WinClosed", { pattern = tostring(w), once = true, callback = vim.schedule_wrap(close_pair) })
   end
   render()
 end
@@ -154,6 +166,18 @@ function M.setup(opts)
   else
     vim.api.nvim_create_autocmd("VimEnter", { group = group, callback = vim.schedule_wrap(auto) })
   end
+  -- Follow the code window you move to, so its buffer-local keys are listed.
+  vim.api.nvim_create_autocmd("BufEnter", {
+    group = group,
+    callback = function()
+      local w = vim.api.nvim_get_current_win()
+      if valid(S.lwin) and not vim.b.keyshelf and vim.bo.buftype == ""
+        and vim.api.nvim_win_get_tabpage(w) == vim.api.nvim_win_get_tabpage(S.lwin) then
+        S.prev = w
+        render()
+      end
+    end,
+  })
   -- :q must not leave the sidebar as the last window.
   vim.api.nvim_create_autocmd("QuitPre", {
     group = group,

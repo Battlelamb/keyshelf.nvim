@@ -48,6 +48,14 @@ opts = {
 
 There is one sidebar at a time. Toggling it from another tab page moves it to that tab.
 
+## Similar plugins
+
+- [nvim-keymap-panel](https://github.com/kei-gnu/nvim-keymap-panel) is the closest: a fixed right-hand keymap panel built from a Markdown cheatsheet plus auto-detected keys. It has no search bar and you can't run keys from it.
+- [keymaps.nvim](https://github.com/abdul-hamid-achik/keymaps.nvim) and [cheatsheet.nvim](https://github.com/sudormrfbin/cheatsheet.nvim) show searchable keys in a popup or a Telescope picker. They close when you pick something.
+- which-key.nvim and pickers such as `Snacks.picker.keymaps()` also search and run keys, but in a popup.
+
+keyshelf puts these together in one place that stays open: a search bar, keys you pin with their live descriptions, every key listed below, and Enter to run one.
+
 ## Test
 
 ```sh

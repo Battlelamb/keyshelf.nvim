@@ -51,3 +51,18 @@ assert(wins() == 3, "toggle in a new tab opens there")
 vim.cmd("tabprevious")
 assert(wins() == 1, "and leaves the old tab")
 print("keyshelf smoke: ok")
+
+-- Follows the code buffer: a buffer-local key shows up after switching to that buffer.
+vim.cmd("tabonly")
+vim.cmd("Keyshelf")
+vim.cmd("edit ks_test_a")
+local b1 = vim.api.nvim_get_current_buf()
+vim.keymap.set("n", "<leader>y", "<Nop>", { buffer = 0, desc = "Local only" })
+vim.cmd("edit ks_test_b") -- named buffers: an empty unnamed one is reused and loses its maps
+assert(not vim.tbl_contains(select(2, list()), "<sp>y      Local only"), "other buffer: no local key")
+vim.cmd("buffer " .. b1)
+assert(vim.tbl_contains(select(2, list()), "<sp>y      Local only"), "local key listed after BufEnter")
+-- winfixbuf: :edit in the list window fails instead of replacing the sidebar.
+vim.api.nvim_set_current_win((list()))
+assert(not pcall(vim.cmd, "edit README.md"), "sidebar window keeps its buffer")
+print("keyshelf smoke 2: ok")

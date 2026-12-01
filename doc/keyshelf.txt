@@ -1,0 +1,56 @@
+*keyshelf.txt*  Searchable keys sidebar
+
+==============================================================================
+CONTENTS                                                    *keyshelf*
+
+A sidebar on the right with a search bar on top and two parts below:
+"Basic", the keys you pin, and "All", every normal-mode key that has a
+description, read live from the code window you came from.
+
+==============================================================================
+USAGE                                                       *:Keyshelf*
+
+:Keyshelf               Show or hide the sidebar. From another tab page it
+                        moves the sidebar there.
+
+In the list:
+  <CR>, double-click    Run the key in the code window.
+  /                     Go to the search bar.
+  za                    Fold or unfold a part.
+  q                     Close.
+
+In the search bar (always in Insert mode):
+  type                  Filter both parts (case-insensitive).
+  <CR>, <Esc>           Back to the list.
+
+The list follows the code window: move to another buffer and its
+buffer-local keys appear.
+
+==============================================================================
+SETUP                                                       *keyshelf.setup()*
+
+>lua
+  require("keyshelf").setup({
+    width = 36,
+    -- Open on startup when the screen has at least this many columns.
+    -- false: never.
+    auto_open = 120,
+    -- A string is a real key: shown with its live description, runnable.
+    -- A { keys, text } table is a plain note. Unmapped keys are skipped.
+    basic = { "<leader><space>", "<leader>e", "<leader>bd", "<leader>gg" },
+  })
+<
+With lazy.nvim, auto-open waits for |User| VeryLazy, so keys that LazyVim
+maps late are already there.
+
+==============================================================================
+LUA API                                                     *keyshelf-api*
+
+require("keyshelf").toggle()    Same as |:Keyshelf|.
+require("keyshelf").open()      Open (moves it to the current tab page).
+require("keyshelf").close()     Close.
+
+Close it before saving a session (|:mksession|), or the session stores an
+empty window.
+
+ vim:tw=78:ts=8:ft=help:norl:
