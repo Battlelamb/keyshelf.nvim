@@ -51,7 +51,7 @@ Example with a note: `basic = { "<leader>e", { "i / Esc", "type / stop" } }`. Ba
 
 ## API
 
-- `:Keyshelf` toggles the sidebar.
+- `:Keyshelf` toggles the sidebar. Opening it puts the cursor in the search bar, so you can type right away. (When it opens by itself at startup, the cursor stays in your file.)
 - `:Keyshelf search` opens it if needed and starts a new, empty search. Inside the list, `/` jumps to the search bar and keeps the text, so you can refine it.
 - From Lua: `require("keyshelf").toggle()`, `.search()`, `.open()`, `.close()`.
 

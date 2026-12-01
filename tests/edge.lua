@@ -3,6 +3,8 @@
 -- setup() is never called here on purpose: :Keyshelf must be safe without it.
 vim.opt.rtp:prepend(".")
 vim.g.mapleader = " "
+-- :Keyshelf opens with the cursor in the search bar; tests that keep working in the code step back.
+local function KS() vim.cmd("Keyshelf") if vim.b.keyshelf then vim.cmd("wincmd p") end end
 vim.cmd.runtime("plugin/keyshelf.lua")
 local api = vim.api
 local ks = require("keyshelf")
@@ -33,7 +35,7 @@ end
 vim.cmd("enew")
 vim.bo.modified = true
 local cur = api.nvim_get_current_win()
-vim.cmd("Keyshelf")
+KS()
 assert(wins() == 3, "1 open")
 assert(not pcall(vim.cmd, "quit"), "1 :q refused on a modified buffer")
 settle()
@@ -44,7 +46,7 @@ reset()
 
 -- 2. :q in another tab never touches this tab's sidebar.
 ks.setup({ auto_open = false })
-vim.cmd("Keyshelf")
+KS()
 vim.cmd("tabnew")
 vim.cmd("quit")
 settle()
@@ -53,7 +55,7 @@ reset()
 
 -- 3. Closing the only code window leaves a fresh, normal code window, never a lone sidebar.
 vim.wo.number = false
-vim.cmd("Keyshelf")
+KS()
 api.nvim_win_close(code(), true)
 settle()
 assert(wins() == 3, "3 a code window replaces the closed one")
@@ -63,19 +65,19 @@ assert(vim.bo[api.nvim_win_get_buf(c)].buftype == "", "3 new code window holds a
 reset()
 
 -- 4. :only from the list closes the whole sidebar, nothing half-open.
-vim.cmd("Keyshelf")
+KS()
 local _, l = find()
 api.nvim_set_current_win(l)
 vim.cmd("only")
 settle()
 assert(wins() == 1 and not vim.b.keyshelf, "4 :only in the list leaves just a code window")
-vim.cmd("Keyshelf")
+KS()
 assert(wins() == 3, "4 reopens cleanly after :only")
 reset()
 
 -- 5. Typing in the search bar, then jumping to code: text arrives whole, insert mode ends,
 --    and the code buffer is untouched.
-vim.cmd("Keyshelf")
+KS()
 local s
 s, l = find()
 local cw = code()
@@ -89,7 +91,7 @@ reset()
 
 -- 6. A newline in a description does not break drawing.
 vim.keymap.set("n", "<leader>n", "<Nop>", { desc = "two\nlines" })
-vim.cmd("Keyshelf")
+KS()
 _, l = find()
 local found = false
 for _, t in ipairs(api.nvim_buf_get_lines(api.nvim_win_get_buf(l), 0, -1, false)) do
@@ -101,7 +103,7 @@ reset()
 
 -- 7. Sidebar windows do not inherit the code window's display options.
 vim.wo.spell, vim.wo.list, vim.wo.colorcolumn = true, true, "80"
-vim.cmd("Keyshelf")
+KS()
 s, l = find()
 for _, w in ipairs({ s, l }) do
   assert(not vim.wo[w].spell and not vim.wo[w].list and vim.wo[w].colorcolumn == "", "7 clean sidebar options")
@@ -114,7 +116,7 @@ local main = api.nvim_get_current_win()
 local ran
 vim.keymap.set("n", "<leader>w", function() ran = api.nvim_get_current_win() end, { desc = "Where am I" })
 local fl = api.nvim_open_win(api.nvim_create_buf(true, false), true, { relative = "editor", row = 1, col = 1, width = 20, height = 3 })
-vim.cmd("Keyshelf")
+KS()
 api.nvim_win_close(fl, true)
 settle()
 _, l = find()
@@ -136,7 +138,7 @@ assert(pcall(ks.setup, { auto_open = false, basic = { "<leader>e", { "i", "inser
 -- 10. Many keymaps: opening and filtering stay fast.
 for i = 1, 1500 do vim.keymap.set("n", "<leader>z" .. i, "<Nop>", { desc = "Bulk " .. i }) end
 local t0 = vim.uv.hrtime()
-vim.cmd("Keyshelf")
+KS()
 s = find()
 for _, q in ipairs({ "b", "bu", "bul", "bulk 14" }) do
   api.nvim_buf_set_lines(api.nvim_win_get_buf(s), 0, -1, false, { q })
@@ -152,7 +154,7 @@ vim.o.sessionoptions = "blank,buffers,curdir,folds,help,tabpages,winsize,termina
 local dir = vim.fn.tempname()
 vim.fn.mkdir(dir, "p")
 vim.cmd("edit " .. dir .. "/code.txt")
-vim.cmd("Keyshelf")
+KS()
 vim.cmd("mksession! " .. dir .. "/s.vim")
 local probe = [[lua local r = {} for _, w in ipairs(vim.api.nvim_list_wins()) do local b = vim.api.nvim_win_get_buf(w)
   local n = vim.api.nvim_buf_get_name(b) r[#r+1] = (vim.b[b].keyshelf and "KS" or (n:find("keyshelf://") and "STALE" or (n == "" and "EMPTY" or "FILE")))
@@ -175,7 +177,7 @@ local tbuf = api.nvim_get_current_buf()
 local sent = false
 local orig = vim.api.nvim_chan_send
 vim.api.nvim_chan_send = function(...) sent = true return orig(...) end
-vim.cmd("Keyshelf")
+KS()
 _, l = find()
 api.nvim_set_current_win(l)
 local in_all = false
@@ -212,7 +214,7 @@ reset()
 --     window rebuilt after :only in the list.
 reset()
 vim.o.number, vim.o.signcolumn, vim.o.wrap = true, "auto", true
-vim.cmd("Keyshelf")
+KS()
 vim.cmd("vsplit")
 local sp = api.nvim_get_current_win()
 assert(vim.wo[sp].number and vim.wo[sp].signcolumn == "auto" and vim.wo[sp].wrap, "14 a split after opening keeps the user's options")
@@ -230,7 +232,7 @@ vim.o.number = false
 reset()
 
 -- 15. The code window turns into a terminal after opening: Enter must not type into it.
-vim.cmd("Keyshelf")
+KS()
 vim.cmd("terminal")
 local tb = api.nvim_get_current_buf()
 _, l = find()
@@ -251,7 +253,7 @@ pcall(api.nvim_buf_delete, tb, { force = true })
 reset()
 
 -- 16. The list keeps no undo history (it is redrawn on every keystroke).
-vim.cmd("Keyshelf")
+KS()
 _, l = find()
 assert(vim.bo[api.nvim_win_get_buf(l)].undolevels == -1, "16 no undo on the list")
 reset()
@@ -261,7 +263,7 @@ reset()
 vim.cmd("copen")
 vim.cmd("wincmd p")
 cur = api.nvim_get_current_win()
-vim.cmd("Keyshelf")
+KS()
 vim.cmd("quit")
 settle()
 assert(find(), "17 sidebar back after :q left a quickfix window")
@@ -285,7 +287,7 @@ assert(vim.deep_equal(api.nvim_buf_get_lines(api.nvim_win_get_buf(s), 0, -1, fal
 reset()
 
 -- 20. A :split of the list goes away with the sidebar.
-vim.cmd("Keyshelf")
+KS()
 _, l = find()
 api.nvim_set_current_win(l)
 pcall(vim.cmd, "split")
@@ -306,14 +308,14 @@ local ub = api.nvim_create_buf(true, false)
 api.nvim_buf_set_name(ub, "keyshelf://list")
 api.nvim_buf_set_lines(ub, 0, -1, false, { "my notes" })
 vim.bo[ub].modified = false
-vim.cmd("Keyshelf")
+KS()
 assert(api.nvim_buf_is_valid(ub) and api.nvim_buf_get_lines(ub, 0, 1, false)[1] == "my notes", "21 user buffer kept")
 reset()
 pcall(api.nvim_buf_delete, ub, { force = true })
 
 -- 22. The sidebar is never bound to the code window or given its winbar/highlights.
 vim.wo.scrollbind, vim.wo.cursorbind, vim.wo.winbar, vim.wo.winhighlight = true, true, "BAR", "Normal:Search"
-vim.cmd("Keyshelf")
+KS()
 s, l = find()
 for _, w in ipairs({ s, l }) do
   assert(not vim.wo[w].scrollbind and not vim.wo[w].cursorbind and vim.wo[w].winhighlight == "", "22 no binds or highlights")
@@ -325,7 +327,7 @@ reset()
 -- 23. :bufdo over many buffers with the sidebar open stays fast (refresh is coalesced).
 for i = 1, 2000 do vim.keymap.set("n", "<leader>q" .. i, "<Nop>", { desc = "Bulk " .. i }) end
 for i = 1, 150 do vim.cmd("badd ks_bulk_" .. i) end
-vim.cmd("Keyshelf")
+KS()
 local t1 = vim.uv.hrtime()
 vim.cmd("silent bufdo let b:x = 1")
 local ms2 = (vim.uv.hrtime() - t1) / 1e6
@@ -334,7 +336,7 @@ reset()
 
 -- 24. persistence.nvim: the open state is saved with the session and restored on load.
 reset()
-vim.cmd("Keyshelf")
+KS()
 api.nvim_exec_autocmds("User", { pattern = "PersistenceSavePre" })
 assert(vim.g.KeyshelfOpen == 1, "24 open state recorded before save")
 api.nvim_exec_autocmds("User", { pattern = "PersistenceSavePost" })
@@ -354,7 +356,7 @@ local d2 = vim.fn.tempname()
 vim.fn.mkdir(d2, "p")
 vim.cmd("edit " .. d2 .. "/one.txt")
 vim.cmd("tabnew " .. d2 .. "/two.txt")
-vim.cmd("Keyshelf")
+KS()
 vim.cmd("tabfirst")
 vim.cmd("mksession! " .. d2 .. "/s.vim")
 local out2 = d2 .. "/probe.txt"
@@ -365,6 +367,13 @@ vim.system({ vim.v.progpath, "--headless", "--clean", "-u", "NONE", "--cmd", "se
   "--cmd", "runtime plugin/keyshelf.lua", "-S", d2 .. "/s.vim", "+" .. probe2, "+qa!" }, { text = true, env = { KS_OUT = out2 } }):wait()
 local raw2 = table.concat(vim.fn.filereadable(out2) == 1 and vim.fn.readfile(out2) or {}, "")
 assert(raw2 == "tab1=0,tab2=2", "25 sidebar restored in its own tab, got " .. raw2)
+reset()
+
+-- 26. Opening by hand (:Keyshelf / <leader>k) lands in the search bar: typing searches at once.
+reset()
+api.nvim_feedkeys(api.nvim_replace_termcodes(":Keyshelf<CR>abc", true, false, true), "xt", false)
+s = find()
+assert(s and api.nvim_buf_get_lines(api.nvim_win_get_buf(s), 0, 1, false)[1] == "abc", "26 open, then type: text is in the search bar")
 reset()
 
 print("keyshelf edge: ok")

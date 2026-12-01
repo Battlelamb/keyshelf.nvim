@@ -1,6 +1,8 @@
 -- Run: nvim --headless --clean -u NONE -l tests/smoke.lua   (from the repo root)
 vim.opt.rtp:prepend(".")
 vim.g.mapleader = " "
+-- :Keyshelf opens with the cursor in the search bar; tests that keep working in the code step back.
+local function KS() vim.cmd("Keyshelf") if vim.b.keyshelf then vim.cmd("wincmd p") end end
 vim.cmd.runtime("plugin/keyshelf.lua")
 local ks = require("keyshelf")
 ks.setup({ auto_open = false, basic = { "<leader>x", "<leader>missing", { "i / Esc", "type / stop" } } })
@@ -24,7 +26,7 @@ local function search(text)
   end
 end
 
-vim.cmd("Keyshelf")
+KS()
 assert(wins() == 3, "open: code + search + list")
 local _, lines = list()
 assert(lines[1] == "# Basic", "basic first")
@@ -42,11 +44,11 @@ vim.api.nvim_win_set_cursor(lw, { 2, 0 })
 vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<CR>", true, false, true), "x", false)
 assert(hit == 1, "Enter runs the key")
 
-vim.cmd("Keyshelf")
+KS()
 assert(wins() == 1, "toggle closes")
-vim.cmd("Keyshelf")
+KS()
 vim.cmd("tabnew")
-vim.cmd("Keyshelf")
+KS()
 assert(wins() == 3, "toggle in a new tab opens there")
 vim.cmd("tabprevious")
 assert(wins() == 1, "and leaves the old tab")
@@ -54,7 +56,7 @@ print("keyshelf smoke: ok")
 
 -- Follows the code buffer: a buffer-local key shows up after switching to that buffer.
 vim.cmd("tabonly")
-vim.cmd("Keyshelf")
+KS()
 vim.cmd("edit ks_test_a")
 local b1 = vim.api.nvim_get_current_buf()
 vim.keymap.set("n", "<leader>y", "<Nop>", { buffer = 0, desc = "Local only" })
@@ -76,7 +78,7 @@ vim.keymap.set("x", "<leader>v", function() vmode = vim.fn.mode() end, { desc = 
 vim.keymap.set({ "n", "x" }, "<leader>b", "<Nop>", { desc = "Both modes" })
 vim.api.nvim_buf_set_lines(0, 0, -1, false, { "one", "two" })
 vim.cmd("normal! Vj\27")
-vim.cmd("Keyshelf") vim.cmd("Keyshelf") -- reopen so the new keys are read
+KS() KS() -- reopen so the new keys are read
 local lw2, l2 = list()
 local row, both = nil, 0
 for i, l in ipairs(l2) do

@@ -11,8 +11,9 @@ keys are marked "(visual)".
 ==============================================================================
 USAGE                                                       *:Keyshelf*
 
-:Keyshelf               Show or hide the sidebar. From another tab page it
-                        moves the sidebar there.
+:Keyshelf               Show or hide the sidebar. Opening puts the cursor
+                        in the search bar, ready to type. From another tab
+                        page it moves the sidebar there.
 :Keyshelf search        Open it if needed and start a new, empty search.
 
 In the list:

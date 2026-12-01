@@ -431,11 +431,13 @@ function M.restore_session()
 end
 
 -- One sidebar at a time: from another tab page, toggle moves it there instead of closing it.
+-- Opening by hand puts the cursor in the search bar, ready to type. (Auto-open, session restore
+-- and reopen-after-:q use M.open() and leave the cursor in the code.)
 function M.toggle()
   if valid(S.lwin) and tab_of(S.lwin) == api.nvim_get_current_tabpage() then
     M.close()
   else
-    M.open()
+    M.search()
   end
 end
 
