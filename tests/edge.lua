@@ -202,6 +202,8 @@ assert(s, "13 sidebar opened")
 assert(api.nvim_buf_get_lines(api.nvim_win_get_buf(s), 0, 1, false)[1] == "gg", "13 search bar takes typing")
 api.nvim_feedkeys(api.nvim_replace_termcodes("<Esc>:Keyshelf search<CR>dd", true, false, true), "xt", false)
 assert(api.nvim_buf_get_lines(api.nvim_win_get_buf(s), 0, 1, false)[1] == "dd", "13 a new search starts empty")
+api.nvim_feedkeys(api.nvim_replace_termcodes("<Esc>/xy<C-u>z", true, false, true), "xt", false)
+assert(api.nvim_buf_get_lines(api.nvim_win_get_buf(s), 0, 1, false)[1] == "z", "13 Ctrl-u clears the whole query")
 reset()
 
 print("keyshelf edge: ok")

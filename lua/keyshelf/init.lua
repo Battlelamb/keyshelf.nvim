@@ -218,6 +218,11 @@ local function build()
   map(S.sbuf, { "n", "i" }, "<CR>", to_list)
   map(S.sbuf, { "n", "i" }, "<Esc>", to_list)
   map(S.sbuf, "n", "q", M.close)
+  -- Vim's insert-mode Ctrl-u only deletes what was typed since entering; a search bar clears all.
+  map(S.sbuf, "i", "<C-u>", function()
+    api.nvim_buf_set_lines(S.sbuf, 0, -1, false, { "" })
+    draw()
+  end)
   -- The search bar is for typing: in normal mode letters would run as commands.
   -- Leaving it ends insert mode, so typing never carries over into the code.
   api.nvim_create_autocmd("BufEnter", { buffer = S.sbuf, command = "startinsert!" })

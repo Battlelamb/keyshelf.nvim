@@ -15,7 +15,7 @@ A keys sidebar for Neovim that you can search. It stays open next to your code.
 ```
 
 - Press Enter or double-click a line to run that key in the window you came from. Visual-only keys are marked `(visual)` and run on your last selection.
-- `za` folds a part, `q` closes, and `/` jumps to the search bar.
+- `za` folds a part, `q` closes, and `/` jumps to the search bar. In the search bar, `Ctrl-u` clears the query.
 - It opens by itself on wide screens (needs `setup()`). On narrow ones it waits until you open it. It never opens by itself in diff mode or as a git commit editor.
 - No dependencies. Needs Neovim 0.11 or newer.
 

@@ -24,6 +24,7 @@ In the list:
 
 In the search bar (always in Insert mode):
   type                  Filter both parts (case-insensitive).
+  <C-u>                 Clear the whole query.
   <CR>, <Esc>           Back to the list.
 
 The list follows the code window: move to another buffer and its
