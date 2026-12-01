@@ -38,6 +38,8 @@ end
 local function valid(w) return w ~= nil and api.nvim_win_is_valid(w) end
 local function is_sidebar(w) return w == S.swin or w == S.lwin end
 local function tab_of(w) return api.nvim_win_get_tabpage(w) end
+-- Short message (e.g. "E36: Not enough room"): a long one forces a hit-enter prompt.
+local function warn(err) vim.notify("keyshelf: " .. (tostring(err):match("E%d+:[^\n]*") or tostring(err)), vim.log.levels.WARN) end
 
 -- A code window: a normal split (not a float) showing a normal file buffer.
 local function is_code(w)
@@ -193,7 +195,7 @@ local function run()
   if not it then return end
   local w = is_code(S.prev) and S.prev or code_win(tab_of(S.lwin))
   -- Never feed keys into a terminal: the program running there would receive them as typing.
-  if not w then return vim.notify("keyshelf: no code window in this tab to run " .. it.lhs, vim.log.levels.INFO) end
+  if not w then return vim.notify("keyshelf: no code window in this tab to run " .. show(it.lhs), vim.log.levels.INFO) end
   api.nvim_set_current_win(w)
   local keys = api.nvim_replace_termcodes(it.lhs, true, false, true)
   if it.mode == "x" then api.nvim_feedkeys("gv", "n", false) end -- the real gv, even if remapped
@@ -243,10 +245,8 @@ local function build()
   end
   local function map(buf, modes, lhs, fn) vim.keymap.set(modes, lhs, fn, { buffer = buf, nowait = true }) end
   map(S.lbuf, "n", "<CR>", run)
-  -- A click below the last line puts the cursor on the last item: only run what was clicked.
+  -- Run only a clicked row: below the text, getmousepos().line still reports the last line.
   map(S.lbuf, "n", "<2-LeftMouse>", function()
-    -- getmousepos().line reports the last line for clicks below the text, so check that the
-    -- clicked screen row really is that line's row.
     local mp = vim.fn.getmousepos()
     if mp.winid ~= S.lwin or mp.line == 0 then return end
     if vim.fn.screenpos(S.lwin, mp.line, 1).row == mp.screenrow then run() end
@@ -328,10 +328,7 @@ local function ensure_autocmds()
       for _, w in ipairs(api.nvim_tabpage_list_wins(0)) do
         if w ~= cur and is_code(w) then return end
       end
-      for _, w in ipairs({ S.swin, S.lwin }) do
-        if valid(w) then pcall(api.nvim_win_close, w, true) end
-      end
-      S.swin, S.lwin = nil, nil
+      M.close()
       closed_for_quit = true
       -- Reopen if the tab survived: the quit was refused, or a help/quickfix window is left.
       vim.schedule(function()
@@ -378,8 +375,7 @@ function M.open()
     for _, b in ipairs({ S.sbuf, S.lbuf }) do
       if b and api.nvim_buf_is_valid(b) then pcall(api.nvim_buf_delete, b, { force = true }) end
     end
-    -- Short message (e.g. "E36: Not enough room"): a long one forces a hit-enter prompt.
-    return vim.notify("keyshelf: " .. (tostring(err):match("E%d+:[^\n]*") or tostring(err)), vim.log.levels.WARN)
+    return warn(err)
   end
   refresh()
 end
@@ -392,9 +388,7 @@ function M.search()
   api.nvim_buf_set_lines(S.sbuf, 0, -1, false, { "" })
   draw()
   local ok, err = pcall(api.nvim_set_current_win, S.swin)
-  if not ok then -- e.g. E11 in the command-line window
-    return vim.notify("keyshelf: " .. (tostring(err):match("E%d+:[^\n]*") or tostring(err)), vim.log.levels.WARN)
-  end
+  if not ok then return warn(err) end -- e.g. E11 in the command-line window
   -- Leaving terminal mode can undo the startinsert from BufEnter; ask again once things settle.
   vim.schedule(function()
     if api.nvim_get_current_win() == S.swin and vim.fn.mode() ~= "i" then vim.cmd("startinsert!") end
@@ -410,11 +404,6 @@ function M.restore_session()
     if not is_sidebar(w) and api.nvim_buf_get_name(b):find("^keyshelf://") then
       found = found or tab_of(w)
       pcall(api.nvim_win_close, w, true)
-    end
-  end
-  for _, b in ipairs(api.nvim_list_bufs()) do
-    if not vim.b[b].keyshelf and api.nvim_buf_get_name(b):find("^keyshelf://") then
-      pcall(api.nvim_buf_delete, b, { force = true })
     end
   end
   local was_open = vim.g.KeyshelfOpen == 1
