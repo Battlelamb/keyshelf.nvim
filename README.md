@@ -67,6 +67,7 @@ Example: `basic = { "<leader>e", "<leader>gg", { "i / Esc", "type / stop" } }`.
 - **Sessions.**
   - With persistence.nvim (LazyVim's default), the sidebar is saved and restored. `globals` must be in `'sessionoptions'`.
   - After a plain `:mksession`, the sidebar is restored in its own tab.
+  - On Neovim 0.11, load a plain session with `:source` from a code window, not from the sidebar. 0.11 has no event that fires before a session loads, so the session tries to open files in the sidebar and stops with `E1513`. Neovim 0.12+ and persistence.nvim handle this automatically.
 - **Late keys.** Keys that a plugin maps after a buffer opens, such as LazyVim's LSP keys, show up after your first pause in the code window.
 - **Auto-open.** It opens by itself once per session, with the cursor left in your file. It does not open in diff mode, git commit editors, man pages or non-file buffers.
 

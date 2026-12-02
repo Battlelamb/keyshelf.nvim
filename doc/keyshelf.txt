@@ -69,7 +69,10 @@ Sessions: with persistence.nvim, keyshelf closes itself before a save and
 reopens after; whether it was open is kept in g:KeyshelfOpen, which the
 session saves ("globals" in 'sessionoptions'), so loading brings it back.
 After a plain |:mksession|, loading gives back a fresh sidebar in the tab
-it was saved in, instead of empty windows.
+it was saved in, instead of empty windows. On Neovim 0.11, run |:source|
+for a plain session from a code window, not from the sidebar: 0.11 has no
+|SessionLoadPre|, so the session would try to open files in the sidebar
+(E1513). Neovim 0.12+ and persistence.nvim handle this automatically.
 
 Keys never run in a terminal window. In a tab with only a terminal, <CR>
 in the list shows a message and runs nothing.
